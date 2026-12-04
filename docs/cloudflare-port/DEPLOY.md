@@ -27,7 +27,8 @@ npx wrangler deploy
 - `APP_ORIGIN=https://<your-pages>.pages.dev` (comma-separated for multiple origins)
 
 ## Notes / parity gaps
-- Worker supports CSV/JSON/TXT import; XLSX/DOCX import currently returns 501 on Worker.
-- PDF report and AI theme grouping: theme endpoint ported; PDF export still needs Worker-safe PDF path.
-- Rate limiting not yet KV-backed.
-- Use Node server (`npm run start`) for full legacy parity until Worker gaps are closed.
+- Worker supports CSV/JSON/TXT import. XLSX/DOCX import returns 501 on Worker (use CSV/JSON/TXT).
+- PDF report endpoint is available on Worker via lightweight built-in PDF generator (simpler formatting than Node/pdfkit).
+- AI theme grouping endpoint is ported.
+- Rate limiting is active only when `RATE_LIMIT` KV binding is configured.
+- For strict legacy parity (XLSX/DOCX parsing, pdfkit layout), use Node server (`npm run start`).

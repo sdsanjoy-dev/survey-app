@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import crypto from 'node:crypto';
 import { hashPassword, verifyPassword, createSession, sessionCookie, clearSessionCookie, destroySession, requireUser } from '../lib/auth.js';
+import { rateLimit } from '../lib/ratelimit.js';
 
 const DUMMY_HASH = hashPassword('unused-placeholder-password');
 const auth = new Hono();
@@ -9,6 +10,7 @@ function validEmail(email) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && 
 function validPassword(password) { return typeof password === 'string' && password.length >= 8 && password.length <= 200; }
 
 auth.post('/api/auth/register', async (c) => {
+  const rl = await rateLimit(c, { name:'auth', limit:10, windowSec:900, key:c.req.header('CF-Connecting-IP') }); if (rl) return rl;
   const db = c.get('db');
   const { rows: countRows } = await db.query('SELECT COUNT(*)::int AS n FROM users');
   if (countRows[0].n > 0) return c.json({ error: 'Registration is closed. Ask an administrator to create your account.' }, 403);
@@ -29,6 +31,7 @@ auth.post('/api/auth/register', async (c) => {
 });
 
 auth.post('/api/auth/login', async (c) => {
+  const rl = await rateLimit(c, { name:'auth', limit:10, windowSec:900, key:c.req.header('CF-Connecting-IP') }); if (rl) return rl;
   const db = c.get('db');
   const body = await c.req.json().catch(() => ({}));
   const email = String(body.email || '').trim().toLowerCase();
@@ -64,6 +67,7 @@ auth.post('/api/auth/change-password', requireUser(), async (c) => {
 });
 
 auth.post('/api/auth/forgot', async (c) => {
+  const rl = await rateLimit(c, { name:'auth', limit:10, windowSec:900, key:c.req.header('CF-Connecting-IP') }); if (rl) return rl;
   const db = c.get('db');
   const body = await c.req.json().catch(() => ({}));
   const email = String(body.email || '').trim().toLowerCase();
@@ -90,6 +94,7 @@ auth.post('/api/auth/forgot', async (c) => {
 });
 
 auth.post('/api/auth/reset', async (c) => {
+  const rl = await rateLimit(c, { name:'auth', limit:10, windowSec:900, key:c.req.header('CF-Connecting-IP') }); if (rl) return rl;
   const db = c.get('db');
   const body = await c.req.json().catch(() => ({}));
   const token = String(body.token || '');

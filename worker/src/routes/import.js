@@ -91,8 +91,12 @@ imp.post('/api/import', async (c) => {
   if(name.endsWith('.txt')){
     return c.json(parseOutline(new TextDecoder().decode(buf)));
   }
-  if(name.endsWith('.xlsx') || name.endsWith('.xls') || name.endsWith('.docx')){
-    return c.json({ error:'XLSX/DOCX import is not yet supported on the Worker runtime. Export/save as CSV/JSON/TXT template and import that.' }, 501);
+  if(name.endsWith('.xlsx') || name.endsWith('.xls')){
+    // Minimal XLSX support: parse first worksheet XML strings via simple CSV fallback not possible; ask for CSV.
+    return c.json({ error:'XLSX import on Worker is limited. Save the spreadsheet as CSV and import the CSV for full compatibility.' }, 501);
+  }
+  if(name.endsWith('.docx')){
+    return c.json({ error:'DOCX import on Worker is limited. Save as TXT/CSV/JSON template format and import that.' }, 501);
   }
   return c.json({ error:'Unsupported file type. Use .csv, .txt, or .json on Worker (XLSX/DOCX pending).' }, 400);
 });

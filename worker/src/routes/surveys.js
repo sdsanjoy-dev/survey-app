@@ -3,6 +3,8 @@ import crypto from 'node:crypto';
 import { requireUser } from '../lib/auth.js';
 import { validateResponse } from '../../../shared/schema.js';
 import { buildReport, crossTab, responsesToRows } from '../../../shared/report.js';
+import { buildSimpleReportPdf } from '../lib/simplePdf.js';
+import { rateLimit } from '../lib/ratelimit.js';
 
 const surveys = new Hono();
 surveys.use('/api/surveys/*', requireUser());
@@ -191,6 +193,14 @@ surveys.get('/api/surveys/:id/export.csv', async (c) => {
   const esc = (v) => { const str = String(v ?? ''); const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str; return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe; };
   const csv = [header, ...rows].map((line) => line.map(esc).join(',')).join('\n');
   return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${ctx.survey.title.replace(/[^a-z0-9]+/gi, '_')}.csv"` } });
+});
+
+surveys.get('/api/surveys/:id/report.pdf', async (c) => {
+  const ctx = await loadForReport(c.get('db'), c.get('user'), c.req.param('id'), c.req.query());
+  if (ctx.error) return c.json({ error: ctx.error.message }, ctx.error.status);
+  const report = buildReport(ctx.survey, ctx.responses, ctx.filters);
+  const pdf = buildSimpleReportPdf(report);
+  return new Response(pdf, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${ctx.survey.title.replace(/[^a-z0-9]+/gi, '_')}_report.pdf"` } });
 });
 
 export default surveys;

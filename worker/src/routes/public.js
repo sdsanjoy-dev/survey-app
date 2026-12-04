@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import crypto from 'node:crypto';
 import { validateResponse } from '../../../shared/schema.js';
+import { rateLimit } from '../lib/ratelimit.js';
 
 const pub = new Hono();
 const newId = () => crypto.randomUUID();
@@ -29,6 +30,7 @@ async function verifyTurnstile(env, token, ip) {
 }
 
 pub.post('/api/public/surveys/:id/responses', async (c) => {
+  const rl = await rateLimit(c, { name:'submit', limit:60, windowSec:3600, key:c.req.header('CF-Connecting-IP') }); if (rl) return rl;
   const db = c.get('db');
   const body = await c.req.json().catch(() => ({}));
   if (body?.website) return c.json({ ok: true }, 201);

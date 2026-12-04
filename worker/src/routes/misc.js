@@ -48,8 +48,5 @@ misc.get('/api/import/template.:format', requireUser(), (c) => {
   return c.json({ error: 'Unsupported template format. Use csv, json, or txt.' }, 400);
 });
 
-misc.post('/api/import', requireUser(), async (c) => {
-  return c.json({ error: 'Import is not yet available on the Worker runtime. Use the Node server or CSV/JSON import after worker import module is completed.' }, 501);
-});
 
 export default misc;

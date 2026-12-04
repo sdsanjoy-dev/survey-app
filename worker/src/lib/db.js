@@ -81,6 +81,14 @@ const STATEMENTS = [
     expires_at TIMESTAMPTZ NOT NULL,
     used_at TIMESTAMPTZ
   )`,
+  `CREATE TABLE IF NOT EXISTS theme_runs (
+    survey_id TEXT NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+    question_id TEXT NOT NULL,
+    input_hash TEXT NOT NULL,
+    result JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (survey_id, question_id, input_hash)
+  )`,
 ];
 
 let migrated = false;

@@ -6,6 +6,8 @@ import admin from './routes/admin.js';
 import surveys from './routes/surveys.js';
 import pub from './routes/public.js';
 import misc from './routes/misc.js';
+import themes from './routes/themes.js';
+import imp from './routes/import.js';
 
 const app = new Hono();
 
@@ -29,6 +31,8 @@ app.route('/', admin);
 app.route('/', surveys);
 app.route('/', pub);
 app.route('/', misc);
+app.route('/', themes);
+app.route('/', imp);
 
 app.notFound((c) => {
   if (new URL(c.req.url).pathname.startsWith('/api')) return c.json({ error: 'Not found.' }, 404);

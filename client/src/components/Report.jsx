@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { QUESTION_TYPES, CHOICE_TYPES } from '../../../shared/schema.js';
 import { Topbar, Banner } from './ui.jsx';
+import { apiUrl, apiFetchOptions } from '../config.js';
 
 const SCALE_TYPES = [QUESTION_TYPES.LIKERT, QUESTION_TYPES.RATING];
 const CROSSTAB_TYPES = [...CHOICE_TYPES, ...SCALE_TYPES];
 
-const getJson = async (url) => {
-  const res = await fetch(url, { credentials: 'same-origin' });
+const getJson = async (path) => {
+  const res = await fetch(apiUrl(path), apiFetchOptions());
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || 'Request failed.');
   return body;
@@ -218,7 +219,7 @@ function ResponseList({ surveyId, questions, onChanged }) {
 
   const remove = async (rid) => {
     if (!window.confirm('Delete this response? This cannot be undone.')) return;
-    const res = await fetch(`/api/surveys/${surveyId}/responses/${rid}`, { method: 'DELETE', credentials: 'same-origin' });
+    const res = await fetch(apiUrl(`/api/surveys/${surveyId}/responses/${rid}`), apiFetchOptions({ method: 'DELETE' }));
     if (!res.ok) { setError('Could not delete that response.'); return; }
     load();
     onChanged();
@@ -311,9 +312,9 @@ export default function Report({ surveyId, onBack }) {
                 </p>
               </div>
               <div className="row no-print">
-                <a className="btn" href={`/api/surveys/${surveyId}/export.csv?1=1${filterQuery}`}>CSV</a>
-                <a className="btn" href={`/api/surveys/${surveyId}/report.pdf?1=1${filterQuery}`}>PDF</a>
-                <a className="btn" href={`/api/surveys/${surveyId}/backup`}>Backup</a>
+                <a className="btn" href={apiUrl(`/api/surveys/${surveyId}/export.csv?1=1${filterQuery}`)}>CSV</a>
+                <a className="btn" href={apiUrl(`/api/surveys/${surveyId}/report.pdf?1=1${filterQuery}`)}>PDF</a>
+                <a className="btn" href={apiUrl(`/api/surveys/${surveyId}/backup`)}>Backup</a>
                 <button className="btn" onClick={() => window.print()}>Print</button>
               </div>
             </div>

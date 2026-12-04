@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { QUESTION_TYPES } from '../../../shared/schema.js';
 import { Banner } from './ui.jsx';
+import { apiUrl, apiFetchOptions } from '../config.js';
 
 // One question. Native inputs stay visible (for keyboard and screen readers); CSS styles them as pills.
 function Field({ q, value, onChange, error }) {
@@ -125,7 +126,7 @@ export default function RespondentForm({ surveyId }) {
   const [website, setWebsite] = useState(''); // honeypot: hidden from people, filled by bots
 
   useEffect(() => {
-    fetch(`/api/public/surveys/${surveyId}`)
+    fetch(apiUrl(`/api/public/surveys/${surveyId}`), apiFetchOptions())
       .then(async (res) => {
         if (!res.ok) throw new Error((await res.json()).error);
         return res.json();
@@ -142,7 +143,7 @@ export default function RespondentForm({ surveyId }) {
 
   // Load the Turnstile widget if the server has a site key configured.
   useEffect(() => {
-    fetch('/api/config').then((r) => r.json()).then((c) => { if (c.turnstileSiteKey) setSiteKey(c.turnstileSiteKey); }).catch(() => {});
+    fetch(apiUrl('/api/config'), apiFetchOptions()).then((r) => r.json()).then((c) => { if (c.turnstileSiteKey) setSiteKey(c.turnstileSiteKey); }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -191,11 +192,11 @@ export default function RespondentForm({ surveyId }) {
     }
     setFormError('');
     setState('submitting');
-    const res = await fetch(`/api/public/surveys/${surveyId}/responses`, {
+    const res = await fetch(apiUrl(`/api/public/surveys/${surveyId}/responses`), apiFetchOptions({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ answers, startedAt, website, turnstileToken: token, consent }),
-    });
+    }));
     if (res.status === 422) {
       const body = await res.json();
       setErrors(body.errors || {});

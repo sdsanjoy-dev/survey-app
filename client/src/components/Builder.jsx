@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { QUESTION_TYPES } from '../../../shared/schema.js';
 import { Brand, Banner, Topbar, ThemeToggle } from './ui.jsx';
+import { apiUrl, apiFetchOptions } from '../config.js';
 
 // crypto.randomUUID only exists in secure contexts (https or localhost), so fall back on plain http.
 const uid = () => (globalThis.crypto?.randomUUID
@@ -29,12 +30,12 @@ function newQuestion(type = QUESTION_TYPES.SINGLE_CHOICE) {
   return q;
 }
 
-const apiFetch = (url, opts = {}) =>
-  fetch(url, {
+const apiFetch = (path, opts = {}) =>
+  fetch(apiUrl(path), apiFetchOptions({
     credentials: 'same-origin',
     ...opts,
     headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-  }).then(async (res) => {
+  })).then(async (res) => {
     const body = res.status === 204 ? null : await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(body?.error || 'Request failed.'), { status: res.status });
     return body;
@@ -260,7 +261,7 @@ export default function Builder() {
   };
   useEffect(() => {
     apiFetch('/api/auth/me').then((u) => { setUser(u); }).catch(() => setUser(null)).finally(() => setChecked(true));
-    fetch('/api/config').then((r) => r.json()).then(setConfig).catch(() => {});
+    fetch(apiUrl('/api/config'), apiFetchOptions()).then((r) => r.json()).then(setConfig).catch(() => {});
   }, []);
   useEffect(() => { if (user) loadMySurveys(); }, [user]);
 
@@ -309,7 +310,7 @@ export default function Builder() {
     try {
       const form = new FormData();
       form.append('file', file);
-      const res = await fetch('/api/import', { method: 'POST', body: form, credentials: 'same-origin' });
+      const res = await fetch(apiUrl('/api/import'), apiFetchOptions({ method: 'POST', body: form }));
       const body = await res.json();
       if (!res.ok) throw new Error(body.error);
       setQuestions(body.questions.length ? body.questions : [newQuestion()]);
@@ -501,9 +502,9 @@ export default function Builder() {
               </div>
             </div>
             <div className="row" style={{ marginBottom: 14 }}>
-              <a className="btn btn--sm" href="/api/import/template.csv">Download CSV template</a>
-              <a className="btn btn--sm" href="/api/import/template.txt">Download text template</a>
-              <a className="btn btn--sm" href="/api/import/template.json">Download JSON template</a>
+              <a className="btn btn--sm" href={apiUrl("/api/import/template.csv")}>Download CSV template</a>
+              <a className="btn btn--sm" href={apiUrl("/api/import/template.txt")}>Download text template</a>
+              <a className="btn btn--sm" href={apiUrl("/api/import/template.json")}>Download JSON template</a>
             </div>
             <p className="small muted" style={{ marginBottom: 12 }}>Templates include: single choice, multiple choice, Likert, rating, number, date, open text, and a report-filter example.</p>
             <label className="label" htmlFor="import-file">Import file</label>
@@ -626,7 +627,7 @@ export default function Builder() {
                 </div>
               </div>
               <div className="row">
-                <a href={`/api/surveys/${surveyId}/backup`}><button className="btn">Download backup</button></a>
+                <a href={apiUrl(`/api/surveys/${surveyId}/backup`)}><button className="btn">Download backup</button></a>
                 {!deleteOpen && (
                   <button className="btn btn--danger-outline" onClick={() => setDeleteOpen(true)}>Delete survey…</button>
                 )}

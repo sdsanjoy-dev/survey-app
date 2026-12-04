@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Brand, Banner } from './ui.jsx';
+import { apiUrl, apiFetchOptions } from '../config.js';
 
 // Opened from the link in the reset email: /reset?token=...
 export default function ResetPassword({ token }) {
@@ -15,11 +16,11 @@ export default function ResetPassword({ token }) {
     if (password !== confirm) return setError('The two passwords do not match.');
     setBusy(true);
     try {
-      const res = await fetch('/api/auth/reset', {
+      const res = await fetch(apiUrl('/api/auth/reset'), apiFetchOptions({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token, password }),
-      });
+      }));
       const body = await res.json().catch(() => ({}));
       if (!res.ok) return setError(body.error || 'Could not reset the password.');
       setDone(true);

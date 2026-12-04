@@ -69,3 +69,11 @@ app.get('/api/auth/me', requireUser(), (c) => c.json(c.get('user')));
 ## Open Questions
 - Keep Node/Express server as fallback during migration? (default: yes until `deploy-docs` cutover.)
 - Password-hash compatibility: keep scrypt format via Node-compat? (default: implement WebCrypto-compatible verifier and migrate-on-login or keep Node compat flag; decide in data-store/auth implementation.)
+
+## Implementation status (2026-12-04)
+- Scaffolded Worker (`worker/` Hono app, CORS, Neon Pool DB adapter, migrations, auth/cookie helpers).
+- Ported routes: auth, admin users, surveys CRUD/publish/responses/delete, backup/restore, report/crosstab/csv export, public config/survey/response submit, template downloads.
+- Password reset uses Resend API when `RESEND_API_KEY`+`MAIL_FROM` set (fallback logs link).
+- Turnstile verification supported in Worker public submit when `TURNSTILE_SECRET_KEY` set.
+- Not yet ported to Worker: file import parsing (`/api/import` returns 501), PDF export, AI theme grouping, rate limiting/KV, full e2e against Worker, Node-compat password hash edge cases beyond scrypt format.
+- Frontend split-origin credentials handled by `VITE_API_BASE_URL` + `credentials: include`.

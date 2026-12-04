@@ -1,12 +1,34 @@
 import { Hono } from 'hono';
 import { corsHeaders, withCors } from './lib/cors.js';
-import { json } from './lib/response.js';
+import { getDb, ensureMigrated } from './lib/db.js';
+import auth from './routes/auth.js';
+import admin from './routes/admin.js';
+import surveys from './routes/surveys.js';
+import pub from './routes/public.js';
+import misc from './routes/misc.js';
 
 const app = new Hono();
 
+app.use('/api/*', async (c, next) => {
+  const db = getDb(c.env);
+  await ensureMigrated(db);
+  c.set('db', db);
+  await next();
+});
+
 app.get('/api/health', (c) => c.json({ ok: true }));
+app.get('/api/health/db', async (c) => {
+  const { rows } = await c.get('db').query('SELECT 1 as ok');
+  return c.json({ ok: rows[0]?.ok === 1 });
+});
 
 app.options('/api/*', (c) => new Response(null, { status: 204, headers: corsHeaders(c.req.raw, c.env) }));
+
+app.route('/', auth);
+app.route('/', admin);
+app.route('/', surveys);
+app.route('/', pub);
+app.route('/', misc);
 
 app.notFound((c) => {
   if (new URL(c.req.url).pathname.startsWith('/api')) return c.json({ error: 'Not found.' }, 404);
@@ -15,7 +37,9 @@ app.notFound((c) => {
 
 app.onError((err, c) => {
   console.error(err);
-  return c.json({ error: 'Something went wrong. Please try again.' }, err.status || 500);
+  const status = err.status || 500;
+  const message = status >= 500 ? 'Something went wrong. Please try again.' : (err.message || 'Request failed.');
+  return c.json({ error: message }, status);
 });
 
 export default {

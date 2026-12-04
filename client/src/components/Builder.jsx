@@ -497,9 +497,15 @@ export default function Builder() {
             <div className="card__head">
               <div>
                 <h2>Import a questionnaire</h2>
-                <p>Excel, CSV, Word, plain text, or JSON. Questions load here for review before you save.</p>
+                <p>Download a template with example data and all question types, fill it in, then import it for review.</p>
               </div>
             </div>
+            <div className="row" style={{ marginBottom: 14 }}>
+              <a className="btn btn--sm" href="/api/import/template.csv">Download CSV template</a>
+              <a className="btn btn--sm" href="/api/import/template.txt">Download text template</a>
+              <a className="btn btn--sm" href="/api/import/template.json">Download JSON template</a>
+            </div>
+            <p className="small muted" style={{ marginBottom: 12 }}>Templates include: single choice, multiple choice, Likert, rating, number, date, open text, and a report-filter example.</p>
             <label className="label" htmlFor="import-file">Import file</label>
             <input id="import-file" name="import-file" type="file" accept=".xlsx,.xls,.csv,.docx,.txt,.json"
               onChange={(e) => loadImport(e.target.files?.[0])} />

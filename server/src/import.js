@@ -36,7 +36,7 @@ function makeOptions(list) {
 const yes = (v) => ['yes', 'y', 'true', '1', 'required'].includes(String(v || '').trim().toLowerCase());
 
 // Build one question from parsed fields, collecting warnings.
-function buildQuestion({ text, type, options = [], required = false, min, max }, warnings, where) {
+function buildQuestion({ text, type, options = [], required = false, min, max, isAttribute = false }, warnings, where) {
   const hasOptions = options.length > 0;
   let resolved = normaliseType(type, hasOptions);
   if (!resolved) {
@@ -45,6 +45,7 @@ function buildQuestion({ text, type, options = [], required = false, min, max },
   }
   if (!text) warnings.push(`${where}: question text is empty.`);
   const q = { id: newId(), type: resolved, text: text || '', required: !!required };
+  if (isAttribute) q.isAttribute = true;
   if ([QUESTION_TYPES.SINGLE_CHOICE, QUESTION_TYPES.MULTI_CHOICE].includes(resolved)) {
     if (!hasOptions) warnings.push(`${where}: choice question has no options.`);
     q.options = makeOptions(options.length ? options : ['Option 1']);
@@ -89,6 +90,7 @@ export async function parseTable(buffer, filename) {
       required: yes(r.required),
       min: r.min,
       max: r.max,
+      isAttribute: yes(r.filter || r.is_attribute || r.attribute || r.report_filter),
     }, warnings, `Row ${i + 2}`);
   }).filter((q) => q.text || q.options?.length);
 
@@ -116,6 +118,7 @@ export function parseOutline(text) {
       required: tags.required,
       min: tags.min,
       max: tags.max,
+      isAttribute: tags.isAttribute,
     }, warnings, `Question ${questions.length + 1}`));
     current = null;
   };
@@ -131,10 +134,11 @@ export function parseOutline(text) {
     if (qMatch) {
       flush();
       const body = qMatch[2];
-      const tags = { type: null, required: false };
+      const tags = { type: null, required: false, isAttribute: false };
       let clean = body.replace(/\[(.*?)\]/g, (_, tag) => {
         const t = tag.trim().toLowerCase();
         if (t === 'required') tags.required = true;
+        else if (t === 'filter' || t === 'attribute' || t === 'report filter') tags.isAttribute = true;
         else if (t === 'multi' || t === 'select all') tags.type = QUESTION_TYPES.MULTI_CHOICE;
         else if (t === 'text' || t === 'open') tags.type = QUESTION_TYPES.TEXT;
         else if (t === 'number') tags.type = QUESTION_TYPES.NUMBER;
@@ -199,7 +203,7 @@ export function parseJson(text) {
     }
     const options = (q.options || []).map((o) => (typeof o === 'string' ? o : o.label));
     return buildQuestion({
-      text: q.text, type, options, required: q.required, min: q.min, max: q.max,
+      text: q.text, type, options, required: q.required, min: q.min, max: q.max, isAttribute: !!q.isAttribute,
     }, warnings, `Question ${i + 1}`);
   });
   return { title: Array.isArray(data) ? null : data.title || null, questions, warnings };

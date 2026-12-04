@@ -1,0 +1,14 @@
+Title: Customer Feedback Survey
+1. How satisfied are you with the service? [scale 1-5] [required]
+2. Which channels did you use? [select all]
+a) Website
+b) Phone
+c) Email
+d) In person
+3. How likely are you to recommend us? [rating 0-10] [required]
+4. Which team did you contact? [required]
+a) Sales
+b) Support
+c) Billing
+5. How many times did you contact us last month? [number]
+6. Any other comments?

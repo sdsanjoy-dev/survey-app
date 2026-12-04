@@ -1,0 +1,65 @@
+# Changelog
+
+## 1.2.0
+
+- Dark mode: a light/dark switch in the header and on public pages. The choice is remembered per browser and follows the system setting by default. Applied without a flash on load.
+- Brand: name, mark, and colours are set in one file, `client/src/brand.js`.
+- Phone layout: the 0 to 10 rating scale now fits on one row. Radio buttons stay in the page for keyboard and screen-reader users.
+- Colours throughout the app now come from design tokens, so both themes stay consistent.
+- Two browser tests added for the theme switch and the phone scale layout.
+
+## 1.1.0
+
+Interface redesign.
+
+- New design system (`client/src/styles.css`): colour, type, spacing, and radius tokens; consistent buttons, forms, cards, banners, and badges; focus states; responsive layout.
+- Owner area: sticky header, clear sections (details, privacy, import, questions, restore, backup and delete), question cards with type, required, and filter controls, and a sticky publish bar.
+- Respondent form: centred card, pill-shaped choices with large tap targets, clear required markers, a consent panel, and clear thank-you and unavailable states.
+- Report: headline statistics, a filter bar, one card per question with readable bars, cross-tab table, themes, and response list with labels.
+- Password reset and login pages share one layout.
+- Behaviour is unchanged. All 8 end-to-end flows and all 63 integration checks still pass.
+
+## 1.0.1
+
+Found by the end-to-end browser suite (`npm run e2e`).
+
+- Fixed: the report's response list showed stored option codes (for example `option_2`) instead of the option labels.
+- Fixed: builder status messages (import, save, publish, delete, restore) appeared at the bottom of a long page. They now appear under the title.
+- Added: end-to-end suite covering owner setup, import, publishing, consent, both respondent devices, report and filters, backup, delete, restore, password reset, and closed registration, with screenshots in `e2e/screenshots`.
+- Known polish item: the 0 to 10 rating buttons are small on phones.
+
+## 1.0.0
+
+First production release.
+
+**Survey building**
+- Seven question types: single choice, multiple choice, Likert, rating, open text, number, date.
+- Required questions, configurable scale ranges, reordering, option editing.
+- Import from Excel, CSV, Word, plain text, and JSON, with a preview before saving.
+- Save as draft or publish to a shareable link.
+
+**Responses**
+- Anonymous public submissions with Cloudflare Turnstile, honeypot, and timing checks.
+- Optional consent statement that respondents must tick.
+- Per-survey retention period (30 days to 2 years), enforced by a daily job.
+- Editing a live survey keeps old answers tied to the version they were given.
+
+**Reports**
+- Per-question summaries, cross-tabs, filters (version, date range, attribute questions).
+- CSV and PDF export; print view.
+- AI-based theme grouping for open-text answers (optional, cached).
+- Response list with per-response deletion.
+
+**Owners and administration**
+- Email and password login with hashed passwords and server-side sessions.
+- Registration closes after the first owner account (opt back in with `ALLOW_REGISTRATION=true`).
+- Password reset by emailed link, or by the admin command `server/src/cli.js reset-password`.
+- Survey backup (JSON), restore as a new draft, and delete with typed-title confirmation.
+
+**Operations and security**
+- PostgreSQL in production; production refuses to start without `DATABASE_URL`.
+- Rate limits on login, reset, public submissions, and heavy owner actions.
+- Security headers and a production content policy.
+- Dockerfile, docker-compose.yml, and render.yaml for deployment.
+- Unit and integration test suites (`npm test`, `tests/integration.sh`).
+- Dependency audit: no known vulnerabilities (`npm audit --omit=dev`).

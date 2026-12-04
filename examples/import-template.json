@@ -1,0 +1,11 @@
+{
+  "title": "Customer Feedback Survey",
+  "questions": [
+    { "text": "How satisfied are you with the service?", "type": "likert", "min": 1, "max": 5, "required": true },
+    { "text": "Which channels did you use?", "type": "multi_choice", "options": ["Website", "Phone", "Email", "In person"] },
+    { "text": "How likely are you to recommend us?", "type": "rating", "min": 0, "max": 10, "required": true },
+    { "text": "Which team did you contact?", "type": "single_choice", "options": ["Sales", "Support", "Billing"] },
+    { "text": "How many times did you contact us last month?", "type": "number", "min": 0, "max": 50 },
+    { "text": "Any other comments?", "type": "text" }
+  ]
+}

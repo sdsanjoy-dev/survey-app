@@ -1,0 +1,7 @@
+question,type,options,required,min,max
+How satisfied are you with the service?,likert,,yes,1,5
+Which channels did you use?,multi,Website|Phone|Email|In person,no,,
+How likely are you to recommend us?,rating,,yes,0,10
+Which team did you contact?,single,Sales|Support|Billing,no,,
+How many times did you contact us last month?,number,,no,0,50
+Any other comments?,text,,no,,

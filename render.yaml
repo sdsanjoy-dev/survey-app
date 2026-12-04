@@ -1,0 +1,29 @@
+# Render Blueprint. In the Render dashboard: New > Blueprint > connect this repo.
+# Free Postgres databases expire after 30 days, so these use paid plans. Check current plan names in the dashboard.
+services:
+  - type: web
+    name: survey-app
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/config
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: survey-db
+          property: connectionString
+      - key: TRUST_PROXY
+        value: "1"
+      - key: ALLOW_REGISTRATION
+        value: "true"          # set to "false" after your owner account exists
+      - key: TURNSTILE_SITE_KEY
+        sync: false            # paste from the Cloudflare dashboard
+      - key: TURNSTILE_SECRET_KEY
+        sync: false            # paste from the Cloudflare dashboard, never commit it
+      - key: ANTHROPIC_API_KEY
+        sync: false            # optional, for AI theme grouping
+
+databases:
+  - name: survey-db
+    plan: basic-256mb

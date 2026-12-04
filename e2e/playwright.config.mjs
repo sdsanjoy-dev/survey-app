@@ -27,7 +27,9 @@ export default defineConfig({
   webServer: [
     {
       // API server. Development mode, so password reset links are written to the log for the test to read.
-      command: 'node server/src/index.js > e2e/.logs/server.log 2>&1',
+      command: process.env.E2E_API_MODE === 'worker'
+        ? 'node worker/src/node-serve.js > e2e/.logs/server.log 2>&1'
+        : 'node server/src/index.js > e2e/.logs/server.log 2>&1',
       url: 'http://127.0.0.1:4030/api/config',
       cwd: root,
       reuseExistingServer: false,
@@ -38,15 +40,22 @@ export default defineConfig({
         AUTH_RATE_LIMIT: '1000',
         PUBLIC_URL: 'http://127.0.0.1:5180',
         API_URL: 'http://127.0.0.1:4030',
+        DATABASE_URL: process.env.DATABASE_URL || '',
+        APP_ORIGIN: 'http://127.0.0.1:5180',
       },
     },
     {
-      command: 'npx vite preview --config client/vite.config.js --host 127.0.0.1 --port 5180 --strictPort',
+      command: process.env.E2E_API_MODE === 'worker'
+        ? 'npx vite preview --config client/vite.config.js --host 127.0.0.1 --port 5180 --strictPort'
+        : 'npx vite preview --config client/vite.config.js --host 127.0.0.1 --port 5180 --strictPort',
       url: 'http://127.0.0.1:5180',
       cwd: root,
       reuseExistingServer: false,
       timeout: 120_000,
-      env: { API_URL: 'http://127.0.0.1:4030' },
+      env: {
+        API_URL: process.env.E2E_API_MODE === 'worker' ? '' : 'http://127.0.0.1:4030',
+        VITE_API_BASE_URL: process.env.E2E_API_MODE === 'worker' ? 'http://127.0.0.1:4030' : '',
+      },
     },
   ],
 });

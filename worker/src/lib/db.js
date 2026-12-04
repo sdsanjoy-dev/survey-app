@@ -1,22 +1,37 @@
-import { Pool } from '@neondatabase/serverless';
+import { Pool as NeonPool, neonConfig } from '@neondatabase/serverless';
 
 const pools = new Map();
+
+async function makePool(url) {
+  // Local/dev Postgres (docker/plain TCP) isn't Neon websocket; use pg when available.
+  const isLocal = /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(url);
+  if (isLocal) {
+    try {
+      const pg = await import('pg');
+      const Pool = pg.Pool || pg.default?.Pool;
+      if (Pool) return new Pool({ connectionString: url });
+    } catch {}
+  }
+  return new NeonPool({ connectionString: url });
+}
 
 export function getDb(env) {
   const url = env.DATABASE_URL;
   if (!url) throw Object.assign(new Error('DATABASE_URL is required.'), { status: 500 });
   let pool = pools.get(url);
   if (!pool) {
-    pool = new Pool({ connectionString: url });
+    pool = makePool(url);
     pools.set(url, pool);
   }
   return {
     async query(text, params = []) {
-      const res = await pool.query(text, params);
+      const p = await pool;
+      const res = await p.query(text, params);
       return { rows: res.rows, rowCount: res.rowCount };
     },
     async transaction(fn) {
-      const client = await pool.connect();
+      const p = await pool;
+      const client = await p.connect();
       try {
         await client.query('BEGIN');
         const result = await fn({ query: (text, params = []) => client.query(text, params).then((r) => ({ rows: r.rows, rowCount: r.rowCount })) });

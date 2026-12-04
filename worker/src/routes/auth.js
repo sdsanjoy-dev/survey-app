@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 import { hashPassword, verifyPassword, createSession, sessionCookie, clearSessionCookie, destroySession, requireUser } from '../lib/auth.js';
 import { rateLimit } from '../lib/ratelimit.js';
 
-const DUMMY_HASH = hashPassword('unused-placeholder-password');
+let DUMMY_HASH = null;
+function getDummyHash() { if (!DUMMY_HASH) DUMMY_HASH = hashPassword('unused-placeholder-password'); return DUMMY_HASH; }
 const auth = new Hono();
 
 function validEmail(email) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254; }
@@ -37,7 +38,7 @@ auth.post('/api/auth/login', async (c) => {
   const email = String(body.email || '').trim().toLowerCase();
   const password = String(body.password || '');
   const { rows } = await db.query('SELECT * FROM users WHERE email = $1', [email]);
-  const valid = rows.length ? verifyPassword(password, rows[0].password_hash) : (verifyPassword(password, DUMMY_HASH), false);
+  const valid = rows.length ? verifyPassword(password, rows[0].password_hash) : (verifyPassword(password, getDummyHash()), false);
   if (!valid) return c.json({ error: 'Incorrect email or password.' }, 401);
   if (rows[0].disabled_at) return c.json({ error: 'This account has been disabled.' }, 403);
   const { token, expires } = await createSession(db, rows[0].id);

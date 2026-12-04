@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { requireUser } from '../lib/auth.js';
 import { validateResponse } from '../../../shared/schema.js';
 import { buildReport, crossTab, responsesToRows } from '../../../shared/report.js';
-import { buildSimpleReportPdf } from '../lib/simplePdf.js';
+import { buildReportPdf } from '../../../shared/pdf.js';
 import { rateLimit } from '../lib/ratelimit.js';
 
 const surveys = new Hono();
@@ -199,7 +199,16 @@ surveys.get('/api/surveys/:id/report.pdf', async (c) => {
   const ctx = await loadForReport(c.get('db'), c.get('user'), c.req.param('id'), c.req.query());
   if (ctx.error) return c.json({ error: ctx.error.message }, ctx.error.status);
   const report = buildReport(ctx.survey, ctx.responses, ctx.filters);
-  const pdf = buildSimpleReportPdf(report);
+  // include cached AI themes when available
+  const themesByQuestion = {};
+  try {
+    for (const q of (ctx.survey.questions || [])) {
+      if (q.type !== 'text') continue;
+      const { rows } = await c.get('db').query('SELECT result FROM theme_runs WHERE survey_id=$1 AND question_id=$2 ORDER BY created_at DESC LIMIT 1', [ctx.survey.id, q.id]);
+      if (rows[0]?.result) themesByQuestion[q.id] = rows[0].result;
+    }
+  } catch {}
+  const pdf = await buildReportPdf(report, themesByQuestion);
   return new Response(pdf, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${ctx.survey.title.replace(/[^a-z0-9]+/gi, '_')}_report.pdf"` } });
 });
 

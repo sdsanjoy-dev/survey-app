@@ -72,8 +72,11 @@ app.get('/api/auth/me', requireUser(), (c) => c.json(c.get('user')));
 
 ## Implementation status (2026-12-04)
 - Scaffolded Worker (`worker/` Hono app, CORS, Neon Pool DB adapter, migrations, auth/cookie helpers).
-- Ported routes: auth, admin users, surveys CRUD/publish/responses/delete, backup/restore, report/crosstab/csv export, public config/survey/response submit, template downloads.
+- Ported routes: auth, admin users, surveys CRUD/publish/responses/delete, backup/restore, report/crosstab/csv export, public config/survey/response submit, template downloads, import, AI themes, PDF report.
 - Password reset uses Resend API when `RESEND_API_KEY`+`MAIL_FROM` set (fallback logs link).
 - Turnstile verification supported in Worker public submit when `TURNSTILE_SECRET_KEY` set.
-- Not yet ported to Worker: file import parsing (`/api/import` returns 501), PDF export, AI theme grouping, rate limiting/KV, full e2e against Worker, Node-compat password hash edge cases beyond scrypt format.
+- XLSX/DOCX import supported in Worker via built-in zip/XML parser (CSV/JSON/TXT also supported).
+- PDF report uses `pdf-lib` (`shared/pdf.js`) for Worker-safe parity across Node and Worker.
+- Rate limiting active when `RATE_LIMIT` KV binding is configured.
 - Frontend split-origin credentials handled by `VITE_API_BASE_URL` + `credentials: include`.
+- Node/Express server retained as legacy/local fallback; Pages+Worker is the primary deploy target.

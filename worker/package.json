@@ -8,9 +8,11 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4",
-    "hono": "^4.7.5"
+    "hono": "^4.7.5",
+    "pdf-lib": "^1.17.1"
   },
   "devDependencies": {
-    "wrangler": "^4.7.0"
+    "wrangler": "^4.7.0",
+    "pg": "^8.23.0"
   }
 }

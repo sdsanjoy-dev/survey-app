@@ -196,7 +196,7 @@ function SettingsPanel({ user, onUser }) {
             <div className="card__head"><div><h2>Add user</h2><p>Create an account for another person. They can sign in and create their own surveys.</p></div></div>
             <form onSubmit={createUser} className="stack" style={{ gap: 12 }}>
               <label className="field"><span className="label" htmlFor="new-user-email">Email</span>
-                <input id="new-user-email" name="email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required /></label>
+                <input id="new-user-email" name="email" type="email" autoComplete="off" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required /></label>
               <label className="field"><span className="label" htmlFor="new-user-pw">Temporary password</span>
                 <input id="new-user-pw" name="password" type="password" value={newUserPw} onChange={(e) => setNewUserPw(e.target.value)} required minLength={8} autoComplete="new-password" /></label>
               <label className="field"><span className="label" htmlFor="new-user-role">Role</span>

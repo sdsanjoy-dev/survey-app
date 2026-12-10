@@ -23,12 +23,12 @@ npx wrangler secret put PUBLIC_URL              # Pages URL
 npx wrangler deploy
 ```
 
-From the repository root (for CI hosts with a deploy command), use:
+From the repository root, either of these works:
 ```bash
-npm run deploy:worker
+npm run deploy:worker   # runs wrangler in worker/ with its pinned dependency
+npx wrangler deploy     # uses the root wrangler.toml, for hosts with a fixed deploy command
 ```
-This runs wrangler in `worker/`, where `wrangler.toml` and the pinned wrangler dependency live.
-Do **not** run `npx wrangler deploy` at the repository root: with no Worker config there, wrangler treats the root Vite app as a Workers+Vite project and fails on its Vite version requirement. That Vite app is the Pages frontend, built by `npm run build`, not the Worker.
+The root `wrangler.toml` points wrangler at `worker/src/index.js`. Without a Worker config at the root, wrangler treats the root Vite app as a Workers+Vite project and fails on its Vite version requirement; that Vite app is the Pages frontend built by `npm run build`, not the Worker. Keep the root `wrangler.toml` and `worker/wrangler.toml` in sync (name, compatibility date, flags, vars).
 
 `worker/wrangler.toml` vars:
 - `APP_ORIGIN=https://<your-pages>.pages.dev` (comma-separated for multiple origins)
@@ -47,7 +47,7 @@ Do **not** run `npx wrangler deploy` at the repository root: with no Worker conf
 
 ## Deploy (do this with your Cloudflare/Neon creds)
 1. Create Neon DB and copy `DATABASE_URL`.
-2. Deploy Worker: in `worker/` set secrets (`DATABASE_URL`, optional Turnstile/Anthropic/Resend/MAIL_FROM/PUBLIC_URL`) then `npx wrangler deploy`. From the repository root, use `npm run deploy:worker` instead.
+2. Deploy Worker: in `worker/` set secrets (`DATABASE_URL`, optional Turnstile/Anthropic/Resend/MAIL_FROM/PUBLIC_URL`) then `npx wrangler deploy`. From the repository root, use `npx wrangler deploy` or `npm run deploy:worker`.
 3. Set `worker/wrangler.toml` `APP_ORIGIN` to Pages origin.
 4. Deploy Pages: build `npm run build`, output `dist`, env `VITE_API_BASE_URL=https://<worker>.workers.dev`.
 5. Smoke test: register first admin, create/publish survey, submit response, report CSV/PDF, import XLSX/DOCX.

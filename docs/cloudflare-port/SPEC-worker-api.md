@@ -17,7 +17,7 @@ Port the existing Express/Node API (`server/src/index.js` + auth/import/pdf/mail
 
 ## Commands
 - Dev: `npx wrangler dev` (after module scaffolding)
-- Deploy: `npx wrangler deploy` from `worker/` (or `npm run deploy:worker` from the repo root; never bare `npx wrangler deploy` at the root)
+- Deploy: `npx wrangler deploy` from `worker/`, or `npx wrangler deploy` / `npm run deploy:worker` from the repo root (root `wrangler.toml` points at `worker/src/index.js`)
 - Type/check (if JS only): `node --check` for shared modules; build: `npm run build` (client)
 - Tests: existing `npm test`; e2e updated/added in `deploy-docs` (Node-server e2e remains for legacy path until cutover)
 

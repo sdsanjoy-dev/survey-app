@@ -10,7 +10,8 @@
     "start": "NODE_ENV=production node server/src/index.js",
     "test": "node --test tests/report.test.js tests/import.test.js",
     "e2e": "bash e2e/run.sh",
-    "e2e:worker": "E2E_API_MODE=worker bash e2e/run.sh"
+    "e2e:worker": "E2E_API_MODE=worker bash e2e/run.sh",
+    "deploy:worker": "npm --prefix worker run deploy"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

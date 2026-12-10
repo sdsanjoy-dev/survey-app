@@ -23,6 +23,13 @@ npx wrangler secret put PUBLIC_URL              # Pages URL
 npx wrangler deploy
 ```
 
+From the repository root (for CI hosts with a deploy command), use:
+```bash
+npm run deploy:worker
+```
+This runs wrangler in `worker/`, where `wrangler.toml` and the pinned wrangler dependency live.
+Do **not** run `npx wrangler deploy` at the repository root: with no Worker config there, wrangler treats the root Vite app as a Workers+Vite project and fails on its Vite version requirement. That Vite app is the Pages frontend, built by `npm run build`, not the Worker.
+
 `worker/wrangler.toml` vars:
 - `APP_ORIGIN=https://<your-pages>.pages.dev` (comma-separated for multiple origins)
 - Optional: `[[kv_namespaces]]` binding `RATE_LIMIT` for per-IP rate limiting.
@@ -40,7 +47,7 @@ npx wrangler deploy
 
 ## Deploy (do this with your Cloudflare/Neon creds)
 1. Create Neon DB and copy `DATABASE_URL`.
-2. Deploy Worker: in `worker/` set secrets (`DATABASE_URL`, optional Turnstile/Anthropic/Resend/MAIL_FROM/PUBLIC_URL`) then `npx wrangler deploy`.
+2. Deploy Worker: in `worker/` set secrets (`DATABASE_URL`, optional Turnstile/Anthropic/Resend/MAIL_FROM/PUBLIC_URL`) then `npx wrangler deploy`. From the repository root, use `npm run deploy:worker` instead.
 3. Set `worker/wrangler.toml` `APP_ORIGIN` to Pages origin.
 4. Deploy Pages: build `npm run build`, output `dist`, env `VITE_API_BASE_URL=https://<worker>.workers.dev`.
 5. Smoke test: register first admin, create/publish survey, submit response, report CSV/PDF, import XLSX/DOCX.

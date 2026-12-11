@@ -28,7 +28,7 @@ From the repository root, either of these works:
 npm run deploy:worker   # runs wrangler in worker/ with its pinned dependency
 npx wrangler deploy     # uses the root wrangler.toml, for hosts with a fixed deploy command
 ```
-The root `wrangler.toml` points wrangler at `worker/src/index.js`. Without a Worker config at the root, wrangler treats the root Vite app as a Workers+Vite project and fails on its Vite version requirement; that Vite app is the Pages frontend built by `npm run build`, not the Worker. Keep the root `wrangler.toml` and `worker/wrangler.toml` in sync (name, compatibility date, flags, vars).
+The root `wrangler.toml` points wrangler at `worker/src/index.js`. Without a Worker config at the root, wrangler treats the root Vite app as a Workers+Vite project and fails on its Vite version requirement; that Vite app is the Pages frontend built by `npm run build`, not the Worker. Keep the root `wrangler.toml` and `worker/wrangler.toml` in sync (name, compatibility date, flags, vars), and keep the Worker runtime packages (`hono`, `@neondatabase/serverless`) in both `package.json` files: CI installs only the root dependencies, so bundling from the root needs them there too.
 
 `worker/wrangler.toml` vars:
 - `APP_ORIGIN=https://<your-pages>.pages.dev` (comma-separated for multiple origins)

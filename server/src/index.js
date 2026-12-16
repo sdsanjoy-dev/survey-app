@@ -110,24 +110,26 @@ function userShape(u) {
 
 // ---------- Auth ----------
 app.post('/api/auth/register', authLimiter, async (req, res) => {
-  // Only the very first account can self-register, and it becomes admin.
+  // The first account can self-register and becomes admin. Later accounts need ALLOW_REGISTRATION=true and are plain users.
   const { rows: countRows } = await db().query('SELECT COUNT(*)::int AS n FROM users');
-  if (countRows[0].n > 0) {
+  const firstAccount = countRows[0].n === 0;
+  if (!firstAccount && process.env.ALLOW_REGISTRATION !== 'true') {
     return res.status(403).json({ error: 'Registration is closed. Ask an administrator to create your account.' });
   }
   const { email, password } = req.body || {};
   const emailText = String(email || '').trim().toLowerCase();
   if (!validEmail(emailText)) return res.status(400).json({ error: 'Enter a valid email address.' });
   if (!validPassword(password)) return res.status(400).json({ error: 'Password must be 8 to 200 characters.' });
+  const role = firstAccount ? 'admin' : 'user';
   try {
     const id = newId();
     await db().query(
       'INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, $3, $4)',
-      [id, emailText, hashPassword(password), 'admin']
+      [id, emailText, hashPassword(password), role]
     );
     const { token, expires } = await createSession(id);
     setSessionCookie(res, token, expires);
-    res.status(201).json({ id, email: emailText, role: 'admin' });
+    res.status(201).json({ id, email: emailText, role });
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'That email is already registered.' });
     throw err;
@@ -620,7 +622,7 @@ app.get('/api/surveys/:id/report.pdf', requireOwner, heavyLimiter, async (req, r
   const pdf = await buildReportPdf(report, themes);
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${ctx.survey.title.replace(/[^a-z0-9]+/gi, '_')}_report.pdf"`);
-  res.send(pdf);
+  res.send(Buffer.from(pdf));
 });
 
 // AI theme grouping for one open-text question. Cached per set of answers unless refresh=1.
@@ -648,7 +650,7 @@ app.get('/api/config', async (req, res) => {
   const { rows } = await db().query('SELECT COUNT(*)::int AS n FROM users');
   res.json({
     turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || null,
-    registrationOpen: rows[0].n === 0,
+    registrationOpen: rows[0].n === 0 || process.env.ALLOW_REGISTRATION === 'true',
     mailConfigured: mailConfigured(),
   });
 });

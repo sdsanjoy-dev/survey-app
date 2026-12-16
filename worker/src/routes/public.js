@@ -2,13 +2,14 @@ import { Hono } from 'hono';
 import crypto from 'node:crypto';
 import { validateResponse } from '../../../shared/schema.js';
 import { rateLimit } from '../lib/ratelimit.js';
+import { readJson } from '../lib/body.js';
 
 const pub = new Hono();
 const newId = () => crypto.randomUUID();
 
 pub.get('/api/config', async (c) => {
   const { rows } = await c.get('db').query('SELECT COUNT(*)::int AS n FROM users');
-  return c.json({ turnstileSiteKey: c.env.TURNSTILE_SITE_KEY || null, registrationOpen: rows[0].n === 0, mailConfigured: !!(c.env.RESEND_API_KEY && c.env.MAIL_FROM) });
+  return c.json({ turnstileSiteKey: c.env.TURNSTILE_SITE_KEY || null, registrationOpen: rows[0].n === 0 || c.env.ALLOW_REGISTRATION === 'true', mailConfigured: !!(c.env.RESEND_API_KEY && c.env.MAIL_FROM) });
 });
 
 pub.get('/api/public/surveys/:id', async (c) => {
@@ -32,7 +33,7 @@ async function verifyTurnstile(env, token, ip) {
 pub.post('/api/public/surveys/:id/responses', async (c) => {
   const rl = await rateLimit(c, { name:'submit', limit:60, windowSec:3600, key:c.req.header('CF-Connecting-IP') }); if (rl) return rl;
   const db = c.get('db');
-  const body = await c.req.json().catch(() => ({}));
+  const body = (await readJson(c)) || {};
   if (body?.website) return c.json({ ok: true }, 201);
   const started = Number(body?.startedAt);
   if (!started || Date.now() - started < 3000) return c.json({ ok: true }, 201);

@@ -191,6 +191,7 @@ imp.post('/api/import', async (c) => {
   const form = await c.req.formData();
   const file = form.get('file');
   if(!file || typeof file === 'string') return c.json({ error:'No file uploaded.' }, 400);
+  if (file.size > 10 * 1024 * 1024) return c.json({ error: 'File is larger than 10 MB.' }, 413);
   const name = String(file.name||'').toLowerCase();
   const buf = await file.arrayBuffer();
   try {

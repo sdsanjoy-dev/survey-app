@@ -15,8 +15,11 @@ function templateRows() {
   ];
 }
 
-misc.get('/api/import/template.:format', requireUser(), (c) => {
-  const format = c.req.param('format').toLowerCase();
+misc.get('/api/import/template.*', requireUser(), (c) => {
+  const pathname = new URL(c.req.url).pathname;
+  const suffix = pathname.slice('/api/import/template.'.length);
+  if (!suffix || suffix.includes('/')) return c.json({ error: 'Not found.' }, 404);
+  const format = suffix.toLowerCase();
   const rows = templateRows();
   if (format === 'csv') {
     const header = ['question', 'type', 'options', 'required', 'min', 'max', 'filter'];

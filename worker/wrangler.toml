@@ -6,6 +6,10 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 APP_ORIGIN = "http://localhost:5173"
 
+# Daily retention purge (matches the Node server's daily job).
+[triggers]
+crons = ["0 3 * * *"]
+
 # Optional KV binding for rate limiting
 # [[kv_namespaces]]
 # binding = "RATE_LIMIT"

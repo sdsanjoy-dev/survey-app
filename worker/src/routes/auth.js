@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import crypto from 'node:crypto';
 import { hashPassword, verifyPassword, createSession, sessionCookie, clearSessionCookie, destroySession, requireUser } from '../lib/auth.js';
 import { rateLimit } from '../lib/ratelimit.js';
+import { readJson } from '../lib/body.js';
 
 let DUMMY_HASH = null;
 function getDummyHash() { if (!DUMMY_HASH) DUMMY_HASH = hashPassword('unused-placeholder-password'); return DUMMY_HASH; }
@@ -14,27 +15,29 @@ auth.post('/api/auth/register', async (c) => {
   const rl = await rateLimit(c, { name:'auth', limit:10, windowSec:900, key:c.req.header('CF-Connecting-IP') }); if (rl) return rl;
   const db = c.get('db');
   const { rows: countRows } = await db.query('SELECT COUNT(*)::int AS n FROM users');
-  if (countRows[0].n > 0) return c.json({ error: 'Registration is closed. Ask an administrator to create your account.' }, 403);
-  const body = await c.req.json().catch(() => ({}));
+  const firstAccount = countRows[0].n === 0;
+  if (!firstAccount && c.env.ALLOW_REGISTRATION !== 'true') return c.json({ error: 'Registration is closed. Ask an administrator to create your account.' }, 403);
+  const body = (await readJson(c)) || {};
   const email = String(body.email || '').trim().toLowerCase();
   const password = String(body.password || '');
   if (!validEmail(email)) return c.json({ error: 'Enter a valid email address.' }, 400);
   if (!validPassword(password)) return c.json({ error: 'Password must be 8 to 200 characters.' }, 400);
+  const role = firstAccount ? 'admin' : 'user';
   const id = crypto.randomUUID();
   try {
-    await db.query('INSERT INTO users (id, email, password_hash, role) VALUES ($1,$2,$3,$4)', [id, email, hashPassword(password), 'admin']);
+    await db.query('INSERT INTO users (id, email, password_hash, role) VALUES ($1,$2,$3,$4)', [id, email, hashPassword(password), role]);
   } catch (err) {
     if (err.code === '23505') return c.json({ error: 'That email is already registered.' }, 409);
     throw err;
   }
   const { token, expires } = await createSession(db, id);
-  return new Response(JSON.stringify({ id, email, role: 'admin' }), { status: 201, headers: { 'Content-Type': 'application/json', 'Set-Cookie': sessionCookie(c.req.raw, token, expires) } });
+  return new Response(JSON.stringify({ id, email, role }), { status: 201, headers: { 'Content-Type': 'application/json', 'Set-Cookie': sessionCookie(c.req.raw, token, expires) } });
 });
 
 auth.post('/api/auth/login', async (c) => {
   const rl = await rateLimit(c, { name:'auth', limit:10, windowSec:900, key:c.req.header('CF-Connecting-IP') }); if (rl) return rl;
   const db = c.get('db');
-  const body = await c.req.json().catch(() => ({}));
+  const body = (await readJson(c)) || {};
   const email = String(body.email || '').trim().toLowerCase();
   const password = String(body.password || '');
   const { rows } = await db.query('SELECT * FROM users WHERE email = $1', [email]);
@@ -55,7 +58,7 @@ auth.get('/api/auth/me', requireUser(), (c) => c.json(c.get('user')));
 auth.post('/api/auth/change-password', requireUser(), async (c) => {
   const db = c.get('db');
   const user = c.get('user');
-  const body = await c.req.json().catch(() => ({}));
+  const body = (await readJson(c)) || {};
   const currentPassword = String(body.currentPassword || '');
   const newPassword = String(body.newPassword || '');
   if (!validPassword(newPassword)) return c.json({ error: 'New password must be 8 to 200 characters.' }, 400);
@@ -70,7 +73,7 @@ auth.post('/api/auth/change-password', requireUser(), async (c) => {
 auth.post('/api/auth/forgot', async (c) => {
   const rl = await rateLimit(c, { name:'auth', limit:10, windowSec:900, key:c.req.header('CF-Connecting-IP') }); if (rl) return rl;
   const db = c.get('db');
-  const body = await c.req.json().catch(() => ({}));
+  const body = (await readJson(c)) || {};
   const email = String(body.email || '').trim().toLowerCase();
   const generic = { ok: true, message: 'If an account exists for that email, a reset link is on its way.' };
   if (!email) return c.json(generic);
@@ -97,7 +100,7 @@ auth.post('/api/auth/forgot', async (c) => {
 auth.post('/api/auth/reset', async (c) => {
   const rl = await rateLimit(c, { name:'auth', limit:10, windowSec:900, key:c.req.header('CF-Connecting-IP') }); if (rl) return rl;
   const db = c.get('db');
-  const body = await c.req.json().catch(() => ({}));
+  const body = (await readJson(c)) || {};
   const token = String(body.token || '');
   const password = String(body.password || '');
   if (!token || !validPassword(password)) return c.json({ error: 'Enter a valid reset link and a password of 8 to 200 characters.' }, 400);

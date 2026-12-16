@@ -106,6 +106,14 @@ const STATEMENTS = [
   )`,
 ];
 
+export async function purgeExpiredResponses(db) {
+  const { rowCount } = await db.query(`
+    DELETE FROM responses r USING surveys s
+    WHERE r.survey_id = s.id
+      AND r.submitted_at < now() - (s.retention_days * INTERVAL '1 day')`);
+  return rowCount;
+}
+
 let migrated = false;
 export async function ensureMigrated(db) {
   if (migrated) return;

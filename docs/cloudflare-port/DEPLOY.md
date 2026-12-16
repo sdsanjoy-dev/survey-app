@@ -32,7 +32,12 @@ The root `wrangler.toml` points wrangler at `worker/src/index.js`. Without a Wor
 
 `worker/wrangler.toml` vars:
 - `APP_ORIGIN=https://<your-pages>.pages.dev` (comma-separated for multiple origins)
-- Optional: `[[kv_namespaces]]` binding `RATE_LIMIT` for per-IP rate limiting.
+- Optional: `ALLOW_REGISTRATION=true` to allow new sign-ups after the first owner exists (they are created as non-admin users). Leave unset to keep registration closed.
+- Recommended for production: `[[kv_namespaces]]` binding `RATE_LIMIT` for per-IP rate limiting. Without it, auth/import/public-submission limits are inactive.
+
+A daily Cron Trigger (`0 3 * * *`) runs the same response-retention purge as the Node server. It is enabled in both `wrangler.toml` files; keep them in sync.
+
+Request limits match the Node server: 1 MB for normal JSON requests, 25 MB for `/api/restore`, and a 10 MB uploaded file for `/api/import`.
 
 ## Parity / cutover
 - Worker supports CSV/JSON/TXT/XLSX/DOCX import (XLSX/DOCX parsed via built-in zip/XML parser; complex spreadsheets should still be exported as CSV for best fidelity).

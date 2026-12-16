@@ -5,6 +5,7 @@ import { validateResponse } from '../../../shared/schema.js';
 import { buildReport, crossTab, responsesToRows } from '../../../shared/report.js';
 import { buildReportPdf } from '../../../shared/pdf.js';
 import { rateLimit } from '../lib/ratelimit.js';
+import { readJson } from '../lib/body.js';
 
 const surveys = new Hono();
 surveys.use('/api/surveys/*', requireUser());
@@ -73,7 +74,7 @@ surveys.get('/api/surveys', async (c) => {
 });
 
 surveys.post('/api/surveys', async (c) => {
-  const db = c.get('db'); const user = c.get('user'); const body = await c.req.json().catch(() => ({}));
+  const db = c.get('db'); const user = c.get('user'); const body = (await readJson(c)) || {};
   const { title, questions = [] } = body;
   if (!title || typeof title !== 'string' || title.length > 200) return c.json({ error: 'A title of up to 200 characters is required.' }, 400);
   if (!Array.isArray(questions)) return c.json({ error: 'Questions must be a list.' }, 400);
@@ -91,7 +92,7 @@ surveys.get('/api/surveys/:id', async (c) => {
 });
 
 surveys.put('/api/surveys/:id', async (c) => {
-  const db = c.get('db'); const user = c.get('user'); const body = await c.req.json().catch(() => ({}));
+  const db = c.get('db'); const user = c.get('user'); const body = (await readJson(c)) || {};
   const s = await accessibleSurvey(db, c.req.param('id'), user);
   if (!s) return c.json({ error: 'Survey not found.' }, 404);
   const { title, questions } = body;
@@ -154,7 +155,7 @@ surveys.get('/api/surveys/:id/backup', async (c) => {
 });
 
 surveys.post('/api/restore', async (c) => {
-  const db = c.get('db'); const user = c.get('user'); const b = await c.req.json().catch(() => null);
+  const db = c.get('db'); const user = c.get('user'); const b = await readJson(c);
   if (!b || b.format !== 'survey-app-backup' || b.formatVersion !== 1 || !b.survey || !Array.isArray(b.survey.questions)) return c.json({ error: 'This file is not a valid survey backup.' }, 400);
   const responses = Array.isArray(b.responses) ? b.responses : [];
   const versions = Array.isArray(b.versions) ? b.versions : [];

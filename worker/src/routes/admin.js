@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import crypto from 'node:crypto';
 import { requireAdmin, hashPassword } from '../lib/auth.js';
+import { readJson } from '../lib/body.js';
 
 const admin = new Hono();
 admin.use('/api/admin/*', requireAdmin());
@@ -19,7 +20,7 @@ admin.get('/api/admin/users', async (c) => {
 
 admin.post('/api/admin/users', async (c) => {
   const db = c.get('db');
-  const body = await c.req.json().catch(() => ({}));
+  const body = (await readJson(c)) || {};
   const email = String(body.email || '').trim().toLowerCase();
   const password = String(body.password || '');
   const role = body.role === 'admin' ? 'admin' : 'user';
@@ -38,7 +39,7 @@ admin.post('/api/admin/users', async (c) => {
 admin.patch('/api/admin/users/:id', async (c) => {
   const db = c.get('db');
   const id = c.req.param('id');
-  const body = await c.req.json().catch(() => ({}));
+  const body = (await readJson(c)) || {};
   const { rows } = await db.query('SELECT * FROM users WHERE id = $1', [id]);
   if (!rows.length) return c.json({ error: 'User not found.' }, 404);
   const target = rows[0];

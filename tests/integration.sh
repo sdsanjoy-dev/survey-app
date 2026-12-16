@@ -89,6 +89,12 @@ curl -s -b $J -X POST $B/api/surveys/$PLAIN_ID/publish >/dev/null
 check "Turnstile skipped when unconfigured (main server)" "$(curl -s -o /dev/null -w '%{http_code}' -X POST $B/api/public/surveys/$PLAIN_ID/responses -H 'Content-Type: application/json' -d "{\"answers\":{\"n\":\"ok\"},\"startedAt\":$NOW}")" "201"
 curl -s -b $J -X DELETE $B/api/surveys/$PLAIN_ID >/dev/null
 
+# ---- Downloadable import templates
+check "csv template downloads" "$(curl -s -o /dev/null -w '%{http_code}' -b $J $B/api/import/template.csv)" "200"
+check "json template downloads" "$(curl -s -o /dev/null -w '%{http_code}' -b $J $B/api/import/template.json)" "200"
+check "txt template downloads" "$(curl -s -o /dev/null -w '%{http_code}' -b $J $B/api/import/template.txt)" "200"
+check "unsupported template returns 400" "$(curl -s -o /dev/null -w '%{http_code}' -b $J $B/api/import/template.xml)" "400"
+
 # ---- Security regression checks
 check "malformed survey body returns 400, not a crash" "$(curl -s -o /dev/null -w '%{http_code}' -b $J -X POST $B/api/surveys -H 'Content-Type: application/json' -d '{"title":"x","questions":"abc"}')" "400"
 check "server still alive after malformed request" "$(curl -s -o /dev/null -w '%{http_code}' $B/api/config)" "200"

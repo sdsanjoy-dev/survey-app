@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.1
+
+Deployment-readiness fixes found by the final test pass.
+
+- Fixed PDF report export on the Node server, which returned JSON instead of a PDF.
+- Fixed `ALLOW_REGISTRATION=true`, which the docs and deploy configs promised but both servers ignored. Additional sign-ups are created as non-admin users.
+- Cloudflare Worker parity: import template downloads work, malformed JSON returns 400, request body limits match the Node server (1 MB normal, 25 MB restore, 10 MB upload), and a daily Cron Trigger enforces response retention.
+- `npm test` now includes the retention/admin CLI tests, and integration checks cover template downloads.
+
 ## 1.2.0
 
 - Dark mode: a light/dark switch in the header and on public pages. The choice is remembered per browser and follows the system setting by default. Applied without a flash on load.

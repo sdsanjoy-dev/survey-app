@@ -97,7 +97,7 @@ Use this if you want the UI on Pages and the API on a separate Worker.
    - Build command: `npm run build`
    - Output directory: `dist`
    - Environment variable: `VITE_API_BASE_URL=https://<your-worker>.workers.dev` (must be set at build time)
-   - SPA routing/security headers: `client/public/_redirects` and `client/public/_headers` are included in the build (Pages will pick them up).
+   - SPA routing / security headers: `client/public/_headers` is included in the build (Pages will pick it up). For SPA fallback on Pages, configure the project as a single-page app in Pages settings; do **not** add a `public/_redirects` `/* /index.html 200` rule when using the unified Worker+Assets deploy (Option A) — `wrangler.toml` already sets `not_found_handling = "single-page-application"`, and Cloudflare rejects that redirect as an infinite loop for Worker Assets.
 
    CLI alternative (after setting `VITE_API_BASE_URL`):
    ```bash

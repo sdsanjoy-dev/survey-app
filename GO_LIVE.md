@@ -21,10 +21,10 @@ Work through this in order. Each step links to the full instructions.
 - [ ] Secrets are stored only in Render/Neon dashboards, not in the repository.
 
 ## Deploying on Cloudflare Pages + Worker (manual)
-- [ ] Wrangler installed and logged in; a `RATE_LIMIT` KV namespace created and bound in the Worker dashboard (**Settings > Bindings**), with no id committed (recommended).
+- [ ] Wrangler installed and logged in; a `RATE_LIMIT` KV namespace created and bound in gitignored `worker/wrangler.local.toml` or the dashboard, with no id committed.
 - [ ] Worker secrets set with `wrangler secret put`: `DATABASE_URL`, `TURNSTILE_SECRET_KEY`, optional `RESEND_API_KEY` and `ANTHROPIC_API_KEY`.
-- [ ] Worker vars set in the dashboard (**Settings > Variables**) or via `--var`, not in git: `APP_ORIGIN` = the exact UI origin, `TURNSTILE_SITE_KEY`, `PUBLIC_URL` = Pages URL, `MAIL_FROM`, optional `ALLOW_REGISTRATION`.
-- [ ] Worker deployed with `npx wrangler deploy --config wrangler.toml` from `worker/`; URL recorded.
+- [ ] Worker vars set in gitignored `worker/wrangler.local.toml`, dashboard (**Settings > Variables**), or `--var` — not in git: `APP_ORIGIN` = the exact UI origin, `TURNSTILE_SITE_KEY`, `PUBLIC_URL` = Pages URL, `MAIL_FROM`, optional `ALLOW_REGISTRATION`. Dashboard vars require `--keep-vars` on every deploy.
+- [ ] Worker deployed from `worker/` with `--config wrangler.local.toml` (or `--config wrangler.toml --keep-vars` when vars are dashboard-managed); URL recorded.
 - [ ] Pages project connected to Git: build `npm ci && npm run build`, output `dist`, `NODE_VERSION=22`, build-time `VITE_API_BASE_URL` = the Worker URL.
 - [ ] Origin loop closed: `APP_ORIGIN` and `VITE_API_BASE_URL` point at each other's current URLs.
 - [ ] Turnstile widget allows the Pages hostname.
@@ -57,7 +57,7 @@ Work through this in order. Each step links to the full instructions.
 - [ ] Render config-only rollback: change the setting back in the Settings/Environment tab; a git push does not overwrite dashboard settings.
 - [ ] Cloudflare Worker rollback: Worker dashboard → **Deployments** → activate an earlier deployment, or revert the commit and `npx wrangler deploy` again.
 - [ ] Cloudflare Pages rollback: Pages project → **Deployments** → promote an earlier deployment.
-- [ ] After any Cloudflare rollback, `VITE_API_BASE_URL` and `APP_ORIGIN` still point at each other's current URLs — a mismatch breaks login even when both services are up.
+- [ ] After any Cloudflare rollback, `VITE_API_BASE_URL` and `APP_ORIGIN` still point at each other's current URLs — a mismatch breaks login even when both services are up. If a rollback used dashboard vars, confirm `--keep-vars` was used on the last deploy.
 - [ ] Data rollback: restore a Neon snapshot/branch, or a per-survey JSON backup from the builder (Neon keeps ~6 h of history on Free).
 - [ ] Rollback triggers: 5xx spike on `/api/config` or `/api/surveys`, cross-origin login failures, Turnstile failures for every submission, `/api/health/db` failing, Neon HTTP 402, or unexpected new accounts.
 

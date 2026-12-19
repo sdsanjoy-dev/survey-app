@@ -6,6 +6,9 @@ node_modules/
 .env.*
 !.env.example
 
+# Local Wrangler configs may contain deployment-specific vars and binding ids.
+wrangler.local.toml
+
 # Build / runtime data
 dist/
 data/

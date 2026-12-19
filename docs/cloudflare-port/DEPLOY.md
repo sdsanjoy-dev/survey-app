@@ -14,7 +14,7 @@ The full dashboard walkthrough is in `DEPLOYMENT.md` (Cloudflare section). This 
    cd worker
    npx wrangler kv namespace create RATE_LIMIT
    ```
-   Add the binding in the Worker dashboard (**Settings > Bindings > Add binding > KV Namespace**), variable name `RATE_LIMIT`. Do not commit the namespace id; `worker/wrangler.toml` has only a commented placeholder for local-only use. Without the binding, auth/import/submission limits fall back to best-effort per-isolate counting.
+   Keep the id out of git. Recommended: copy `worker/wrangler.toml` to gitignored `worker/wrangler.local.toml` and uncomment the `[[kv_namespaces]]` block there with the real id (all three lines: header, binding, id). Deploy with `--config wrangler.local.toml`. Alternative: dashboard binding (**Settings > Bindings > Add binding > KV Namespace**, variable name `RATE_LIMIT`). Without the binding, auth/import/submission limits fall back to best-effort per-isolate counting.
 3. Set secrets from `worker/`:
    ```bash
    npx wrangler secret put DATABASE_URL
@@ -23,14 +23,15 @@ The full dashboard walkthrough is in `DEPLOYMENT.md` (Cloudflare section). This 
    npx wrangler secret put ANTHROPIC_API_KEY      # optional: AI themes
    ```
    Alternatively set these as secrets in the Worker dashboard (Settings > Variables).
-4. Set non-secret vars in the Worker dashboard (**Settings > Variables**) or with `wrangler deploy --var KEY:value`; do not put deployment values in `worker/wrangler.toml`:
+4. Keep deployment values out of `worker/wrangler.toml`. Put them in the gitignored `worker/wrangler.local.toml`, or set them in the dashboard (**Settings > Variables**) / `--var KEY:value`:
    - `APP_ORIGIN = "https://<your-project>.pages.dev"` (exact Pages origin; comma-separated if several). This is required for CORS, CSRF origin checks and `SameSite=None` cookies.
    - `TURNSTILE_SITE_KEY`, `PUBLIC_URL` (Pages URL), `MAIL_FROM`, and optionally `ALLOW_REGISTRATION=true`.
-   `--var` values can appear in shell history and process listings; prefer the dashboard on shared machines.
+   If vars are managed in the dashboard, pass **`--keep-vars`** on every `wrangler deploy` — otherwise Wrangler deletes dashboard vars missing from the config file. Secrets are never deleted. `--var` values can appear in shell history; prefer the local config or dashboard on shared machines.
 5. Deploy the API Worker:
    ```bash
    cd worker
-   npx wrangler deploy --config wrangler.toml
+   npx wrangler deploy --config wrangler.local.toml          # recommended
+   # or: npx wrangler deploy --config wrangler.toml --keep-vars  # dashboard-managed vars
    ```
    Record `https://survey-app.<subdomain>.workers.dev`. A dry run is available: `npx wrangler deploy --dry-run --config wrangler.toml`.
 6. Create the Pages project in the dashboard from Git:
@@ -38,7 +39,7 @@ The full dashboard walkthrough is in `DEPLOYMENT.md` (Cloudflare section). This 
    - Output directory: `dist`
    - `NODE_VERSION=22`
    - Build-time env `VITE_API_BASE_URL=https://<worker>.workers.dev`
-7. Since the Worker needs the Pages URL, set `APP_ORIGIN` to the real Pages URL in the dashboard and redeploy the Worker once Pages exists.
+7. Since the Worker needs the Pages URL, set `APP_ORIGIN` to the real Pages URL in `wrangler.local.toml` (or the dashboard, with `--keep-vars`) and redeploy once Pages exists.
 8. In Turnstile, add the **Pages** hostname (the widget renders there; the Worker verifies the token).
 
 `npm run deploy:worker` and `npm run deploy:pages` are optional shortcuts; the commands above are the manual path. Keep the root `wrangler.toml` (unified Worker+Assets) untouched.

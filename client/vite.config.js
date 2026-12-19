@@ -17,5 +17,5 @@ export default defineConfig({
     port: 5180,
     proxy: { '/api': API },
   },
-  build: { outDir: '../dist' },
+  build: { outDir: '../dist', emptyOutDir: true },
 });

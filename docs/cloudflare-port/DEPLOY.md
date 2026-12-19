@@ -1,58 +1,66 @@
-# Cloudflare Deploy (Option 2: Pages + Worker + Neon)
+# Cloudflare Deploy (manual: Pages + Worker + Neon)
 
-## Architecture
-- Frontend: Cloudflare Pages (`dist/` from `npm run build`)
-- API: Cloudflare Worker (`worker/`)
-- DB: Neon Postgres (`DATABASE_URL`)
+Architecture: React UI built to `dist/` on **Cloudflare Pages**, Hono API on a **Cloudflare Worker** using `worker/wrangler.toml`, Postgres on **Neon**. Two deployments, two origins. The unified single-Worker path (root `wrangler.toml` with `[assets]`) is not used here.
 
-## Frontend (Pages)
-- Build command: `npm run build`
-- Output dir: `dist`
-- Env: `VITE_API_BASE_URL=https://<your-worker>.workers.dev`
+> **Use the pinned Wrangler.** A bare `npx wrangler deploy` at the repo root fetches the newest Wrangler from the registry; with a stale registry this fails with `ETARGET: No matching version found for undici@7.30.2`. The repo pins Wrangler 4.7.0 in `worker/node_modules`. From the root, deploy the unified UI+API Worker with `./worker/node_modules/.bin/wrangler deploy --config wrangler.toml`, or use `npm run deploy:cf` (which builds and runs Wrangler from `worker/`). Both were verified with `--dry-run`.
 
-## Worker
-From `worker/`:
-```bash
-npm install
-npx wrangler secret put DATABASE_URL
-npx wrangler secret put TURNSTILE_SECRET_KEY   # optional
-npx wrangler secret put ANTHROPIC_API_KEY       # optional
-npx wrangler secret put RESEND_API_KEY          # optional
-npx wrangler secret put MAIL_FROM               # optional
-npx wrangler secret put PUBLIC_URL              # Pages URL
-npx wrangler deploy
-```
+The full dashboard walkthrough is in `DEPLOYMENT.md` (Cloudflare section). This file is the command-level companion.
 
-From the repository root, either of these works:
-```bash
-npm run deploy:worker   # runs wrangler in worker/ with its pinned dependency
-npx wrangler deploy     # uses the root wrangler.toml, for hosts with a fixed deploy command
-```
-The root `wrangler.toml` points wrangler at `worker/src/index.js`. Without a Worker config at the root, wrangler treats the root Vite app as a Workers+Vite project and fails on its Vite version requirement; that Vite app is the Pages frontend built by `npm run build`, not the Worker. Keep the root `wrangler.toml` and `worker/wrangler.toml` in sync (name, compatibility date, flags, vars), and keep the Worker runtime packages (`hono`, `@neondatabase/serverless`) in both `package.json` files: CI installs only the root dependencies, so bundling from the root needs them there too.
+## Order of work
 
-`worker/wrangler.toml` vars:
-- `APP_ORIGIN=https://<your-pages>.pages.dev` (comma-separated for multiple origins)
-- Optional: `ALLOW_REGISTRATION=true` to allow new sign-ups after the first owner exists (they are created as non-admin users). Leave unset to keep registration closed.
-- Recommended for production: `[[kv_namespaces]]` binding `RATE_LIMIT` for per-IP rate limiting. Without it, auth/import/public-submission limits are inactive.
+1. Create the Neon project; copy the **pooled** connection string with `?sslmode=require`.
+2. Create the rate-limit KV namespace (recommended):
+   ```bash
+   cd worker
+   npx wrangler kv namespace create RATE_LIMIT
+   ```
+   Paste the returned id into `worker/wrangler.toml`:
+   ```toml
+   [[kv_namespaces]]
+   binding = "RATE_LIMIT"
+   id = "<paste-id>"
+   ```
+   Without the binding, auth/import/submission limits fall back to best-effort per-isolate counting.
+3. Set secrets from `worker/`:
+   ```bash
+   npx wrangler secret put DATABASE_URL
+   npx wrangler secret put TURNSTILE_SECRET_KEY   # optional but recommended
+   npx wrangler secret put RESEND_API_KEY         # optional: password reset
+   npx wrangler secret put ANTHROPIC_API_KEY      # optional: AI themes
+   ```
+   Alternatively set these as secrets in the Worker dashboard (Settings > Variables).
+4. Edit `worker/wrangler.toml` `[vars]`:
+   - `APP_ORIGIN = "https://<your-project>.pages.dev"` (exact Pages origin; comma-separated if several). This is required for CORS, CSRF origin checks and `SameSite=None` cookies.
+   - `TURNSTILE_SITE_KEY`, `PUBLIC_URL` (Pages URL), `MAIL_FROM`, and optionally `ALLOW_REGISTRATION=true`.
+5. Deploy the API Worker:
+   ```bash
+   cd worker
+   npx wrangler deploy --config wrangler.toml
+   ```
+   Record `https://survey-app.<subdomain>.workers.dev`. A dry run is available: `npx wrangler deploy --dry-run --config wrangler.toml`.
+6. Create the Pages project in the dashboard from Git:
+   - Build command: `npm ci && npm run build`
+   - Output directory: `dist`
+   - `NODE_VERSION=22`
+   - Build-time env `VITE_API_BASE_URL=https://<worker>.workers.dev`
+7. Since the Worker needs the Pages URL, set `APP_ORIGIN` to the real Pages URL and redeploy the Worker once Pages exists.
+8. In Turnstile, add the **Pages** hostname (the widget renders there; the Worker verifies the token).
 
-A daily Cron Trigger (`0 3 * * *`) runs the same response-retention purge as the Node server. It is enabled in both `wrangler.toml` files; keep them in sync.
+`npm run deploy:worker` and `npm run deploy:pages` are optional shortcuts; the commands above are the manual path. Keep the root `wrangler.toml` (unified Worker+Assets) untouched.
 
-Request limits match the Node server: 1 MB for normal JSON requests, 25 MB for `/api/restore`, and a 10 MB uploaded file for `/api/import`.
-
-## Parity / cutover
-- Worker supports CSV/JSON/TXT/XLSX/DOCX import (XLSX/DOCX parsed via built-in zip/XML parser; complex spreadsheets should still be exported as CSV for best fidelity).
-- PDF report uses `pdf-lib` (Worker-safe) via shared `shared/pdf.js` for both Node and Worker.
-- AI theme grouping endpoint is ported.
-- Rate limiting is active only when `RATE_LIMIT` KV binding is configured.
-- Node/Express server remains available for legacy/local use (`npm run start` / `npm run dev`), but Cloudflare Pages+Worker is the primary deploy path.
+If the UI is served from a Worker rather than Pages, that Worker's CSP must allow the API origin; `worker/src/index.js` includes `https:` in `connect-src` for this. The API Worker's `APP_ORIGIN` must still be the UI's exact origin or credentialed calls fail CORS.
 
 ## Verification
-- Node path: `npm test` and `npm run e2e`
-- Worker-path smoke (local): `DATABASE_URL=postgres://... npm run e2e:worker` (runs Worker API via `worker/src/node-serve.js` + split-origin frontend; requires local Postgres)
 
-## Deploy (do this with your Cloudflare/Neon creds)
-1. Create Neon DB and copy `DATABASE_URL`.
-2. Deploy Worker: in `worker/` set secrets (`DATABASE_URL`, optional Turnstile/Anthropic/Resend/MAIL_FROM/PUBLIC_URL`) then `npx wrangler deploy`. From the repository root, use `npx wrangler deploy` or `npm run deploy:worker`.
-3. Set `worker/wrangler.toml` `APP_ORIGIN` to Pages origin.
-4. Deploy Pages: build `npm run build`, output `dist`, env `VITE_API_BASE_URL=https://<worker>.workers.dev`.
-5. Smoke test: register first admin, create/publish survey, submit response, report CSV/PDF, import XLSX/DOCX.
+- `GET <worker>/api/health` → `{"ok":true}`; `/api/health/db` → `{"ok":true}`; `/api/config` → site key.
+- Log in **from the Pages origin** (exercises cross-site cookies), create the owner, publish a survey, submit one response, check the report CSV/PDF.
+- Turnstile box must appear on the public survey link.
+- Local parity checks: `npm test`, `npm run e2e`, and `DATABASE_URL=postgres://... npm run e2e:worker`.
+
+## Monitoring and rollback
+
+- Monitor Worker logs, Pages deployment history, Neon Monitoring, `/api/health` and `/api/health/db`. Watch the first hour for cross-origin login failures and Turnstile failures.
+- Roll back the Worker: Worker dashboard > Deployments > activate an earlier deployment, or revert the commit and `npx wrangler deploy` again.
+- Roll back Pages: Pages project > Deployments > promote an earlier deployment.
+- After either rollback keep `VITE_API_BASE_URL` (Pages build var) and `APP_ORIGIN` (Worker var) pointing at each other's current URLs; a mismatch breaks login even when both services respond.
+- Data lives in Neon: restore from a snapshot or a per-survey JSON backup; no schema rollback is needed.

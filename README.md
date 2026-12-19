@@ -278,18 +278,19 @@ Set these as environment variables. For local development you can put them in a 
 
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
-| `DATABASE_URL` | In production | (uses embedded PGlite) | PostgreSQL connection string |
-| `PGSSL` | No | `false` | Set `true` if your database requires TLS |
+| `DATABASE_URL` | In production | (uses embedded PGlite) | PostgreSQL connection string (Neon: use the pooled URL with `?sslmode=require`) |
+| `PGSSL` | No | `false` | Set `true` if your database requires TLS (required for Neon) |
 | `NODE_ENV` | In production | unset | Set to `production` for deployment (turns on the secure cookie and the production CSP) |
 | `PORT` | No | `4000` | Port the server listens on (hosts such as Render set this for you) |
 | `TRUST_PROXY` | Behind a proxy | unset | Set to `1` when behind a load balancer or reverse proxy, so rate limits see real visitor addresses |
 | `ALLOW_REGISTRATION` | No | unset | The first account can always be created. After that, registration is closed unless this is set to `true` |
 | `AUTH_RATE_LIMIT` | No | `10` | Login, registration, and reset attempts allowed per IP every 15 minutes |
 | `PUBLIC_URL` | Recommended | unset | Public address of the app, for example `https://survey.example.com`. Used in password reset links |
-| `SMTP_HOST` | For email reset | unset | Mail server host from your email provider |
+| `RESEND_API_KEY` | For email reset | unset | Resend HTTP API key. Preferred on Render Free, which blocks SMTP ports. Wins over `SMTP_*` when set |
+| `MAIL_FROM` | For email reset | unset | Sender address, for example `Surveys <no-reply@example.com>` |
+| `SMTP_HOST` | For email reset | unset | Mail server host (Docker/VPS; ignored when `RESEND_API_KEY` is set) |
 | `SMTP_PORT` | No | `587` | Mail server port (`465` uses TLS directly) |
 | `SMTP_USER` / `SMTP_PASS` | Usually | unset | Mail server credentials |
-| `MAIL_FROM` | For email reset | unset | Sender address, for example `Surveys <no-reply@example.com>` |
 | `TURNSTILE_SITE_KEY` | Recommended | unset | Cloudflare Turnstile site key (shown to respondents) |
 | `TURNSTILE_SECRET_KEY` | Recommended | unset | Cloudflare Turnstile secret key (server only) |
 | `ANTHROPIC_API_KEY` | For AI themes | unset | Enables AI theme grouping |
@@ -308,6 +309,8 @@ node server/src/cli.js reset-password owner@example.com NewPassword123
 ```
 
 This also signs the account out everywhere. Change the password again at the first chance, and avoid leaving the command in shell history on a shared machine.
+
+> **Render Free:** there is no SSH or one-off job support, so this command cannot be run there. Set `RESEND_API_KEY` and `MAIL_FROM` and use **Forgot password?** instead; verify your sending domain in Resend first.
 
 **Open registration temporarily** to add another owner: set `ALLOW_REGISTRATION=true`, have the person register, then set it back.
 
@@ -339,7 +342,7 @@ survey-app/
 ├── tests/                   Unit and integration tests
 ├── Dockerfile               Production image
 ├── docker-compose.yml       App plus PostgreSQL, for a single server
-├── render.yaml              Render Blueprint (one-click hosting)
+├── render.yaml              Optional Render Blueprint reference (manual deploy is documented in DEPLOYMENT.md)
 ├── .env.example             Configuration template
 └── DEPLOYMENT.md            Deployment guide
 ```

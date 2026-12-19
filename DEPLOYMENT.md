@@ -17,185 +17,247 @@ Before you start, read [GO_LIVE.md](GO_LIVE.md), which lists every step in order
 
 ---
 
-## Cloudflare (recommended for this repo)
+## Cloudflare: Pages + Worker (manual, split origin)
 
-This repo includes a ready Worker API (`worker/src/index.js`, Hono) and a root `wrangler.toml` configured to serve the built Vite UI as static assets from the same Worker.
+This is the manual path: the React UI is built to `dist/` and hosted on **Cloudflare Pages**, and the Hono API runs on a separate **Cloudflare Worker**. They are two deployments on two origins. The repo also supports a unified single-Worker deploy (root `wrangler.toml` with `[assets]`); that path is **not** used here — leave it alone.
 
-### Option A: Unified Worker + static assets (recommended)
+### Prerequisites
 
-One deployment, one origin (no CORS / no cross-site cookies).
+- Node.js 22+ and Wrangler installed locally: `npm --prefix worker install`
+- Logged in: from `worker/`, run `npx wrangler login` (or set `CLOUDFLARE_API_TOKEN`)
+- A Cloudflare account, a Neon Postgres project, and a Cloudflare Turnstile widget
+- Your repo pushed to GitHub/GitLab so Pages can build from Git
 
-1. **Prerequisites**
-   - Node.js 22+
-   - A Cloudflare account and Wrangler auth (`npx wrangler login`, or `CLOUDFLARE_API_TOKEN`)
-   - An external Postgres database (Neon recommended). The Worker uses `DATABASE_URL`.
+### Step 1: Neon database (Free plan is fine)
 
-2. **Install dependencies**
-   ```bash
-   npm install
-   npm --prefix worker install
-   ```
+Create a Neon project and copy its **pooled** connection string with `?sslmode=require`. The Worker uses it as `DATABASE_URL`; tables are created automatically on the first request by the Worker's migration routine. Do not commit the URL.
 
-3. **Configure secrets/vars** (set as Worker secrets/vars, not in git)
-   ```bash
-   cd worker
-   npx wrangler secret put DATABASE_URL --config ../wrangler.toml
-   npx wrangler secret put TURNSTILE_SECRET_KEY --config ../wrangler.toml   # optional but recommended
-   npx wrangler secret put RESEND_API_KEY --config ../wrangler.toml         # optional (password reset email)
-   npx wrangler secret put ANTHROPIC_API_KEY --config ../wrangler.toml      # optional (AI themes)
-   ```
-   For non-secret vars, edit `wrangler.toml` `[vars]` or set in the Cloudflare dashboard:
-   - `PUBLIC_URL` = your deployed origin (e.g. `https://survey-app.<your-subdomain>.workers.dev`) for password-reset links
-   - `TURNSTILE_SITE_KEY` (public site key)
-   - `MAIL_FROM` (e.g. `Surveys <no-reply@example.com>`) when using Resend
-   - `ALLOW_REGISTRATION=false` (default; first account can still self-register)
+### Step 2: Rate-limit KV (recommended for production)
 
-   Local dev vars: copy `worker/.dev.vars.example` to `worker/.dev.vars`.
+Rate limits on auth, import and public submissions are only best-effort per-isolate without a KV binding. Create one and bind it:
 
-4. **Build and deploy**
-   ```bash
-   npm run deploy:cf
-   ```
-   This builds the Vite client (`dist/`) and deploys the Worker with static assets using the root `wrangler.toml`.
+```bash
+cd worker
+npx wrangler kv namespace create RATE_LIMIT
+```
 
-5. **Verify**
-   - Open the deployed Worker URL.
-   - Check `https://<your-url>/api/config` returns JSON.
-   - Check `https://<your-url>/api/health/db` returns `{"ok":true}` (after `DATABASE_URL` is set).
-   - Create the first owner account, publish a test survey, submit one response.
+Copy the returned `id` into `worker/wrangler.toml`:
 
-6. **Turnstile**
-   - In Cloudflare Turnstile, add your deployed hostname (e.g. `survey-app.<subdomain>.workers.dev` or your custom domain).
-   - Set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
+```toml
+[[kv_namespaces]]
+binding = "RATE_LIMIT"
+id = "<paste-id>"
+```
 
-7. **Rate limiting (recommended)**
-   - The Worker uses per-isolate in-memory rate limits by default (best effort).
-   - For distributed/global limits, create and bind a KV namespace:
-     ```bash
-     cd worker
-     npx wrangler kv namespace create RATE_LIMIT --config ../wrangler.toml
-     ```
-   - Paste the returned `id` into the `[[kv_namespaces]]` block in `wrangler.toml`, then redeploy.
+### Step 3: Worker secrets and vars (from `worker/`)
 
-> Notes: the unified deploy uses same-origin `/api` calls, so no `VITE_API_BASE_URL` is needed. The Worker already includes a daily cron trigger for response retention (`wrangler.toml` `[triggers]`). Set secrets with `wrangler secret put` (never commit them). Add the deployed hostname to Turnstile.
+```bash
+cd worker
+npx wrangler secret put DATABASE_URL            # Neon pooled URL
+npx wrangler secret put TURNSTILE_SECRET_KEY     # from the Turnstile widget
+npx wrangler secret put RESEND_API_KEY           # optional: password reset email
+npx wrangler secret put ANTHROPIC_API_KEY        # optional: AI theme grouping
+```
 
-### Option B: Separate Cloudflare Pages (UI) + Worker (API)
+Set the non-secret values in `worker/wrangler.toml` `[vars]` (or in the Worker dashboard under **Settings > Variables**):
 
-Use this if you want the UI on Pages and the API on a separate Worker.
+- `APP_ORIGIN = "https://<your-project>.pages.dev"` — the exact Pages origin. This drives CORS, the cross-site origin check, and credentialed cookies. Comma-separate multiple origins. Do not leave `http://localhost:5173`.
+- `TURNSTILE_SITE_KEY` — the public widget key
+- `PUBLIC_URL = "https://<your-project>.pages.dev"` — used in password-reset links
+- `MAIL_FROM` — e.g. `Surveys <no-reply@yourdomain.com>`
+- `ALLOW_REGISTRATION` — omit (closed) or set `true` to allow extra sign-ups
 
-1. **Deploy the API Worker** (from `worker/`):
-   ```bash
-   npm install && npm --prefix worker install
-   cd worker
-   npx wrangler secret put DATABASE_URL
-   # optional: TURNSTILE_SECRET_KEY, RESEND_API_KEY, ANTHROPIC_API_KEY
-   npx wrangler deploy
-   ```
-   Set Worker vars/secrets as needed (`PUBLIC_URL`, `TURNSTILE_SITE_KEY`, `MAIL_FROM`, `ALLOW_REGISTRATION`). Set `APP_ORIGIN` to your Pages URL (e.g. `https://<project>.pages.dev`, comma-separated if multiple) so CORS/origin checks allow the browser.
+### Step 4: Deploy the Worker
 
-2. **Deploy the UI to Cloudflare Pages**:
-   - Build command: `npm run build`
-   - Output directory: `dist`
-   - Environment variable: `VITE_API_BASE_URL=https://<your-worker>.workers.dev` (must be set at build time)
-   - SPA routing / security headers: `client/public/_headers` is included in the build (Pages will pick it up). For SPA fallback on Pages, configure the project as a single-page app in Pages settings; do **not** add a `public/_redirects` `/* /index.html 200` rule when using the unified Worker+Assets deploy (Option A) — `wrangler.toml` already sets `not_found_handling = "single-page-application"`, and Cloudflare rejects that redirect as an infinite loop for Worker Assets.
+```bash
+cd worker
+npx wrangler deploy --config wrangler.toml
+```
 
-   CLI alternative (after setting `VITE_API_BASE_URL`):
-   ```bash
-   VITE_API_BASE_URL=https://<your-worker>.workers.dev npm run deploy:pages
-   ```
+Note the deployed URL, e.g. `https://survey-app.<subdomain>.workers.dev`. Check `https://<worker>/api/health` returns `{"ok":true}` and `/api/health/db` returns `{"ok":true}` (the latter may pause while a suspended Neon compute wakes).
 
-3. **Cookie/CORS/CSRF note**: the Worker sets `SameSite=None; Secure` cookies on HTTPS and the client sends `credentials: include` when `VITE_API_BASE_URL` is set. The Worker also blocks cross-site mutating browser requests unless the `Origin` is allowed (`APP_ORIGIN`) / same-origin. Keep `APP_ORIGIN` exact. Prefer Option A to avoid cross-site cookie complexity.
+### Step 5: Create the Pages project
+
+In Cloudflare dashboard: **Workers & Pages > Create > Pages > Connect to Git**, select the repository, then set:
+
+| Setting | Value |
+|---|---|
+| Build command | `npm ci && npm run build` |
+| Output directory | `dist` |
+| Root directory | leave blank (build runs at repo root) |
+| `NODE_VERSION` | `22` |
+| `VITE_API_BASE_URL` | the Worker URL from step 4 — **build-time** variable |
+
+`VITE_API_BASE_URL` is compiled into the client. Changing it later requires a rebuild/redeploy. `client/public/_headers` is copied into `dist/` by Vite and supplies the security headers and SPA-safe CSP; no `_redirects` file is needed.
+
+### Step 6: Close the origin loop
+
+The Worker needs the Pages URL and Pages needs the Worker URL. The simplest order is: deploy the Worker with a placeholder `APP_ORIGIN` (step 4), create Pages (step 5), then set `APP_ORIGIN` to the real Pages URL and redeploy the Worker. If you deploy Pages first, rebuild it after the Worker URL is known.
+
+### Step 7: Turnstile
+
+In the Cloudflare Turnstile widget, add the **Pages** hostname (that is where the widget renders). The secret is verified by the Worker. A hostname mismatch makes every public submission fail with "Verification failed".
+
+### Step 8: Verify
+
+1. `GET https://<worker>/api/health` → `{"ok":true}`; `/api/health/db` → `{"ok":true}`; `/api/config` → your site key.
+2. Open the Pages URL. Log in from **Pages** (not the Worker URL) so the cross-site cookie flow is exercised.
+3. Create the first owner account, then close registration.
+4. Publish a short survey with a consent statement; submit it from a private window. The Turnstile box must appear and the response must show in the report.
+5. Download the report as PDF and CSV.
+
+> **If the UI is served from a Worker (a `workers.dev` URL) instead of Pages:** that Worker applies its own CSP, so the API origin must be allowed in `connect-src`. `worker/src/index.js` now allows any HTTPS origin there, matching `_headers`. The API Worker still needs `APP_ORIGIN` set to the **UI's exact origin** — otherwise the next failure is CORS, not CSP. Set it in `worker/wrangler.toml` or with `npx wrangler deploy --var APP_ORIGIN:<ui-url>`, then redeploy the API Worker.
+
+### Step 9: Monitor and roll back
+
+- **Monitor:** Worker logs and Pages deployment history, Neon Monitoring, `/api/health` (liveness), `/api/health/db` (DB reachability on demand). Watch for cross-site login failures and Turnstile failures during the first hour.
+- **Roll back the Worker:** dashboard > Worker > **Deployments** > activate an earlier deployment, or revert the commit and `npx wrangler deploy` again.
+- **Roll back Pages:** dashboard > Pages project > **Deployments** > promote an earlier deployment.
+- **Keep the pair intact:** after either rollback, `VITE_API_BASE_URL` on Pages and `APP_ORIGIN` on the Worker must still point at each other's current URLs. A mismatch breaks login even though both services are up.
+- **Data:** no schema rollback is performed; data lives in Neon. Use a Neon snapshot or per-survey JSON backups (section 5).
+
+> CLI shortcuts exist (`npm run deploy:worker`, `npm run deploy:pages`, `npm run deploy:cf`), but the manual flow above is the supported path when deploying by hand.
 
 ---
 
-## 1. Render (recommended)
+## 1. Render + Neon (free tier)
 
-The repository includes `render.yaml`, which describes the web service and the database.
+This section deploys **manually** in the Render dashboard: one **free** Web Service plus a **free** Neon Postgres database via `DATABASE_URL`. No Blueprint is used. (`render.yaml` is kept in the repo only as an optional reference — leave it alone; choosing **New > Web Service** ignores it.)
+
+Neon holds all data: Render's free Postgres expires after 30 days and has no backups, so no Render database is created.
+
+Read **1.8 Free-tier limits** before using this for anything time-sensitive.
 
 ### 1.1 Push the code to Git
 
 ```bash
 cd survey-app
-git init
 git add .
-git commit -m "Survey app v1.0"
+git commit -m "Survey app v1.2.1"
 git branch -M main
 git remote add origin https://github.com/<you>/survey-app.git
 git push -u origin main
 ```
 
-Do not commit `.env`. The `.gitignore` already excludes it.
+Do not commit `.env` or `.env.local`. `.gitignore` excludes both, plus `.neon`.
 
-### 1.2 Create the Turnstile widget
+### 1.2 Create the Neon database (Free plan)
+
+1. Sign in at https://console.neon.tech and create a project on the **Free** plan.
+2. Keep the default `production` branch. The app creates its own tables on start-up — no manual schema setup is needed.
+3. Open **Connection Details**, choose your app role and database, and copy the **pooled** connection string. It looks like `postgresql://user:pass@ep-xxxx-pooler.<region>.aws.neon.tech/dbname?sslmode=require`.
+4. Keep it private. You paste it into Render in step 1.5; never commit it.
+
+The `neon.ts` file (Neon Auth + Functions) is optional platform wiring and is separate from the app's own login/users tables. You do **not** need to configure Neon Auth for this deployment. `/api/neon/status` (admin only) is just a diagnostic for that optional setup.
+
+### 1.3 Create the Turnstile widget
 
 1. Sign in at https://dash.cloudflare.com and open **Turnstile**.
-2. Click **Add widget**.
-3. Name it (for example `survey-app`).
-4. Under **Hostnames**, add your Render hostname, for example `survey-app-xxxx.onrender.com`. Add your own domain later if you use one.
-5. Choose **Managed** mode.
-6. Save. Copy the **Site key** and the **Secret key**. You will paste them into Render in step 1.4.
+2. Click **Add widget**, name it (for example `survey-app`).
+3. Under **Hostnames**, add your Render hostname, for example `survey-app-xxxx.onrender.com`. Add your own domain later if you use one.
+4. Choose **Managed** mode, save, and copy the **Site key** and **Secret key**.
 
-### 1.3 Create the Blueprint on Render
+### 1.4 Create the Web Service manually on Render
 
-1. Sign in at https://render.com.
-2. Click **New > Blueprint**.
-3. Connect your GitHub or GitLab account, and select the `survey-app` repository.
-4. Render reads `render.yaml` and shows a web service named `survey-app` and a database named `survey-db`. Click **Apply**.
-5. Render will ask for the variables marked `sync: false`. Fill them in as described in step 1.4.
+1. Sign in at https://render.com and click **New > Web Service**.
+2. Connect your Git provider and select the `survey-app` repository. The repo's `render.yaml` is harmless — it is only used if you explicitly choose **New > Blueprint**.
+3. Set:
+   - **Name:** `survey-app` (this becomes `survey-app-xxxx.onrender.com`)
+   - **Region:** any; `Oregon` is fine
+   - **Branch:** `main`
+   - **Runtime / Environment:** `Node`
+   - **Plan:** `Free` (0.1 CPU / 512 MB)
+   - **Build Command:** `npm ci && npm run build`
+   - **Start Command:** `npm start`
+   - **Health Check Path:** `/api/health`
+4. In the same form, add the environment variables from step 1.5. If you skip them, open the service's **Environment** tab and add them immediately after creation; Render redeploys on save.
+5. Click **Create Web Service** and wait for the first build to finish.
 
-### 1.4 Set the environment variables
+If you need to change the build/start commands or health check path later, open **Settings** and edit them there; no Blueprint or YAML edit is involved.
 
-In the `survey-app` service, open **Environment** and set:
+### 1.5 Environment variables
+
+Add these in the Render **Environment** tab (they stay in Render, never in git):
 
 | Variable | Value |
 |---|---|
-| `TURNSTILE_SITE_KEY` | Site key from step 1.2 |
-| `TURNSTILE_SECRET_KEY` | Secret key from step 1.2 (keep this private) |
-| `ANTHROPIC_API_KEY` | Optional. Leave blank to disable AI theme grouping |
-| `PUBLIC_URL` | Your public address, for password reset links (step 1.6a) |
+| `NODE_ENV` | `production` — required; turns on secure cookies, the production CSP and static file serving |
+| `NODE_VERSION` | `22` — `npm start` uses `--env-file-if-exists`, which needs Node 22.9+ |
+| `DATABASE_URL` | Neon pooled connection string from step 1.2 (secret) |
+| `PGSSL` | `true` — Neon requires TLS |
+| `TRUST_PROXY` | `1` — so rate limits see real visitor IPs behind Render's proxy |
+| `PUBLIC_URL` | `https://<your-app>.onrender.com`, no trailing slash |
+| `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | Keys from step 1.3 |
+| `RESEND_API_KEY` | Optional — enables password reset email (see 1.9) |
+| `MAIL_FROM` | e.g. `Surveys <no-reply@yourdomain.com>` |
+| `ANTHROPIC_API_KEY` | Optional — enables AI theme grouping |
+| `ALLOW_REGISTRATION` | `true` initially; set to `false` after the owner account exists |
 
-`DATABASE_URL` is filled in automatically from the database. `NODE_ENV`, `TRUST_PROXY` and `PORT` are set by the blueprint or by Render.
+`PORT` is supplied by Render automatically — do not set it. The build command creates `dist/` and `npm start` runs the same Node process that serves both the API and the built UI, so no separate static site or CORS setup is needed.
 
-Save the changes. Render redeploys the service.
+### 1.6 Confirm it works
 
-### 1.5 Confirm it works
+1. Wait for the deploy to reach **Live** (first build takes a few minutes).
+2. `GET /api/health` → `{"ok":true}`. This is the Render health check and never touches the DB.
+3. `GET /api/health/db` → `{"ok":true}`. This proves Neon connectivity. The first call may pause while Neon wakes its compute.
+4. `GET /api/config` → your Turnstile site key and `registrationOpen`.
+5. Open the main URL, create the owner account, then set `ALLOW_REGISTRATION=false`.
+6. Build a short test survey with a consent statement, publish it, submit one response from a private window. Check the Turnstile box appears and the response shows in the report. Download PDF and CSV.
 
-1. Wait for the deploy to finish (the status shows **Live**). The first build takes a few minutes.
-2. Open `https://survey-app-xxxx.onrender.com/api/config`. You should see `{"turnstileSiteKey":"..."}` with your site key.
-3. Open the main URL. You should see the login screen.
-4. Click **Create account** and register your owner account.
-5. Build a short test survey, add a Turnstile-protected respondent link, and submit it once in a private browser window. The verification box should appear, and the response should show in the report.
+### 1.7 Registration closes itself
 
-### 1.6 Registration closes itself
+The first account can always be created. Later sign-ups are blocked unless `ALLOW_REGISTRATION=true`. Setting it to `false` after creating the owner removes the "Create account" link entirely — recommended for a public deployment.
 
-The first account can always be created. After it exists, registration closes automatically, so nobody else can sign up on your deployment. Nothing needs changing. To add another owner later, see the README's Administration section.
+### 1.8 Free-tier limits (read this)
 
-### 1.6a Set up email for password reset (recommended)
-
-Password reset emails need an SMTP service. Any provider works: Resend, Postmark, SendGrid, Mailgun, or Amazon SES all offer SMTP credentials. Use a sending domain you control, for example `no-reply@yourdomain.com`, and verify it with the provider's instructions (usually a DNS record).
-
-In Render, set these variables on the `survey-app` service:
-
-| Variable | Example |
+| Render Free | Neon Free |
 |---|---|
-| `PUBLIC_URL` | `https://survey-app-xxxx.onrender.com` (your public address, no trailing slash) |
-| `SMTP_HOST` | `smtp.resend.com` (from your provider) |
-| `SMTP_PORT` | `587` |
-| `SMTP_USER` | from your provider |
-| `SMTP_PASS` | from your provider (secret) |
-| `MAIL_FROM` | `Surveys <no-reply@yourdomain.com>` |
+| Spins down after 15 min idle; next request waits ~1 min to wake | Compute suspends after 5 min idle (cannot be disabled); first query wakes it |
+| 750 instance hours/month; 0.1 CPU / 512 MB RAM | 100 CU-hours/project/month; autoscaling up to 2 CU |
+| SMTP ports 25/465/587 **blocked** | 1 GB storage/project; 5 GB public egress/project/month |
+| No SSH, no one-off jobs, no persistent disk | 1 manual snapshot; no scheduled backups; ~6 h point-in-time restore |
+| Rollback only to the two most recent deploys | No uptime SLA; community support |
 
-Test it: on the login screen, choose **Forgot password?**, enter your email, and check your inbox. If the email doesn't arrive, check the provider's dashboard for rejected messages, and confirm the sending domain is verified.
+Consequences to plan for:
 
-Without email configured, production shows a clear message on the reset form, and owners can use the admin command instead (README, Administration).
+- A shared survey link may take about a minute to load after the service has been idle. Tell respondents to be patient, or upgrade the web service to a paid plan for always-on availability.
+- Do not poll `/api/health/db` or `/api/config` from an external uptime checker — it would keep Neon awake and consume egress. `/api/health` is safe to poll.
+- Watch Neon's usage page. Exceeding 5 GB egress in a month suspends compute and returns HTTP 402 until the next billing period; exceeding 100 CU-hours suspends compute too.
+- If email delivery or CLI access matters, this free setup is not sufficient — see 1.9.
 
-### 1.7 Render notes
+### 1.9 Password reset email on Render Free
 
-- **Plans:** the blueprint uses `starter` for the web service and `basic-256mb` for the database. Render's free PostgreSQL databases expire after 30 days, so use a paid plan for real surveys. Check the plan names in the dashboard, as they change.
-- **Sleeping:** free web services sleep when idle. The paid starter plan does not.
-- **Logs:** open the service and select **Logs** to see errors. Look for the line `Survey server listening` after each deploy.
-- **Backups:** paid Render databases take daily backups and allow point-in-time restore. Check the database page under **Backups**.
-- **Custom domain:** see section 4.
+Render Free blocks SMTP, so the `SMTP_*` variables will not work here. Use Resend's HTTPS API instead:
+
+1. Create a Resend account and verify a sending domain (DNS records).
+2. Set `RESEND_API_KEY` (secret) and `MAIL_FROM` (e.g. `Surveys <no-reply@yourdomain.com>`), plus `PUBLIC_URL`.
+3. On the login screen, choose **Forgot password?** and check the inbox.
+
+Without these, reset is disabled in production. The admin CLI (`node server/src/cli.js reset-password ...`) cannot be run on Render Free because there is no SSH; it still works on Docker/VPS.
+
+### 1.10 Monitoring, rollout and rollback
+
+There is no new user-facing feature in this deployment change, so no feature flag is needed: rolling back means selecting a previous deploy or reverting the config.
+
+**Launch sequence**
+
+1. Deploy from `main` with all secrets set.
+2. Smoke test `/api/health`, `/api/health/db`, `/api/config`, login, one survey submission, PDF/CSV export.
+3. Set `ALLOW_REGISTRATION=false`. Monitor Render Logs and Neon Monitoring for the first hour.
+4. Only then share survey links.
+
+**Monitor**
+
+- Render: **Logs** — look for `Survey server listening` after each deploy and watch for `Unhandled error` lines.
+- Neon: **Monitoring** — connection count, database size (Free retains 1 day of metrics).
+- Probes: `/api/health` for liveness, `/api/health/db` on demand for DB reachability.
+
+**Roll back**
+
+- App: Render dashboard → **Deploys** → choose an earlier successful deploy → **Rollback** (Free keeps the two most recent). Or revert the commit and push to `main`.
+- Config-only: change the setting back in Render's **Settings** or **Environment** tab (there is no Blueprint to sync). Settings changed in the dashboard are not overwritten by a git push; code changes do require a push and rebuild.
+- Data: Neon console → **Branches** → restore from a manual snapshot or instant restore. On Free the history window is ~6 hours, so also keep per-survey JSON backups from the builder and periodic `pg_dump` exports (section 5).
+- Roll back immediately on: repeated 5xx on `/api/config` or `/api/surveys`, `/api/health/db` failing, Neon HTTP 402, or unexpected new accounts.
 
 ---
 
@@ -313,13 +375,17 @@ Open http://localhost:4000. The Turnstile widget won't load on `localhost` unles
 
 Back up the database regularly. The uploaded files are not stored on the server, so the database contains everything.
 
-### Render
+### Render + Neon
 
-Use **Backups** on the database page for automatic backups. To download a copy, use the **Connect** panel to get the external connection string, then:
+Neon Free has **no scheduled backups**: one manual snapshot and about 6 hours of instant-restore history. Schedule a dump from a machine that has `pg_dump` (your laptop or a VPS), using the pooled connection string from Neon's **Connection Details**:
 
 ```bash
-pg_dump "postgres://...external-connection-string..." --format=custom --file=survey-backup.dump
+pg_dump "postgresql://...pooled-connection-string..." --format=custom --file=survey-backup.dump
 ```
+
+Keep copies off the Neon project. Test a restore into a scratch Neon branch before you need it. Owners can also export each survey as JSON from the builder (**Backup and delete**) and restore it later; that covers a single survey but not the whole database.
+
+`pg_dump` counts toward Neon's 5 GB/month public egress allowance.
 
 ### Docker on a VPS
 
@@ -365,12 +431,16 @@ Test a restore on a separate copy before you need it.
 
 - [ ] Turnstile widget created, with your hostnames listed
 - [ ] `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` set, and the verification box appears on a test survey
-- [ ] Owner account created (registration closes itself after this)
+- [ ] Owner account created, then `ALLOW_REGISTRATION=false`
+- [ ] Neon project is on the Free plan; pooled `DATABASE_URL` set in Render with `PGSSL=true`
+- [ ] `/api/health`, `/api/health/db` and `/api/config` all return OK after deploy
 - [ ] HTTPS working on your domain
-- [ ] Database backups scheduled and one restore tested
-- [ ] `POSTGRES_PASSWORD` and any API keys stored in a password manager, not in the repository
-- [ ] `.env` is not committed
-- [ ] You have checked `/api/config` and the login screen after each deployment
+- [ ] Backups: periodic `pg_dump` or snapshot scheduled, and one restore tested (Neon Free has no scheduled backups)
+- [ ] Neon usage (CU-hours, storage, egress) checked; not polling DB-dependent endpoints from an uptime checker
+- [ ] Render Logs and Neon Monitoring reviewed for the first hour after launch
+- [ ] `POSTGRES_PASSWORD`, Neon URL, Resend key and any API keys stored in a password manager, not in the repository
+- [ ] `.env` and `.env.local` are not committed
+- [ ] Rollback target identified (recent successful Render deploy or Neon snapshot)
 
 ---
 
@@ -378,16 +448,19 @@ Test a restore on a separate copy before you need it.
 
 | Symptom | Check |
 |---|---|
-| Deploy fails on the build step | Read the build log. Most failures are a missing file or a Node version problem. The Dockerfile uses Node 22. |
-| Service starts, then restarts | Check the logs for database connection errors. On Render, confirm `DATABASE_URL` is set. On a VPS, run `docker compose ps` and check that `db` is healthy. |
-| Database connection requires TLS | Set `PGSSL=true` and redeploy. Some managed databases reject unencrypted connections over public networks. |
+| `npx wrangler deploy` fails with `ETARGET ... undici@...` | Bare `npx` is fetching the latest Wrangler. Use the pinned local one: from the repo root `./worker/node_modules/.bin/wrangler deploy --config wrangler.toml`, or `npm run deploy:cf`. |
+| Deploy fails on the build step | Read the build log. Most failures are a missing file or a Node version problem. Render uses `runtime: node` with Node 22; the Docker path uses `node:22-alpine`. |
+| Service starts, then restarts | Check the logs for database connection errors. On Render, confirm `DATABASE_URL` is set and is the pooled Neon URL. On a VPS, run `docker compose ps` and check that `db` is healthy. |
+| Database connection requires TLS | Set `PGSSL=true` and redeploy. Neon requires TLS over public networks; the app then uses `rejectUnauthorized: false`. |
 | Login screen loads but login fails for every user | The cookies require HTTPS. Confirm you open the `https://` address, not `http://`. |
 | Verification box missing | The site key is missing, or the hostname isn't in the Turnstile widget. Check `/api/config` first. |
 | "Verification failed" for every respondent | The secret key doesn't match the site key, or the hostname is not allowed. Create a new widget and update both keys if unsure. |
 | Rate limits trigger for everyone | Set `TRUST_PROXY=1`. Without it, all visitors appear to share one address behind the proxy. |
 | AI themes unavailable | Set `ANTHROPIC_API_KEY` and redeploy. Without it, the rest of the app works normally. |
-| Password reset email not arriving | Check `SMTP_*` and `MAIL_FROM`, confirm the sending domain is verified, and look for rejected messages in the provider's dashboard. |
-| Health check failing on Render | The health check path is `/api/config`. Confirm the service listens on the `PORT` Render provides, which the app reads automatically. |
+| Password reset email not arriving | On Render Free, `SMTP_*` is blocked — use `RESEND_API_KEY` + `MAIL_FROM` and verify the sending domain. On Docker/VPS, check `SMTP_*` and the provider's rejected-message log. |
+| Health check failing on Render | The health check path is `/api/health` (no DB). Confirm the service listens on the `PORT` Render provides. Use `/api/health/db` to check Neon separately. |
+| Neon returns HTTP 402 or connections fail | Free plan allowance exhausted (100 CU-hours or 5 GB egress/month). Check Neon usage; upgrade or wait for the next billing period. |
+| First request after idle is very slow | Render Free spins down after 15 min and Neon suspends after 5 min. Both wake on demand; upgrade the Render plan if links must load instantly. |
 | Want to reset everything | Local: delete `data/`. Docker: `docker compose down -v` deletes the database volume. This cannot be undone, so take a backup first. |
 
 ---

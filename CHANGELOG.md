@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+Free-tier deployment preparation for Render + Neon:
+
+- Deployment docs now use a manual Render Web Service (no Blueprint); `render.yaml` is kept only as an optional reference.
+- Added a DB-independent `/api/health` liveness probe and a `/api/health/db` readiness probe; the Render health check uses `/api/health` so a suspended Neon compute cannot fail liveness.
+- Password reset can use the Resend HTTPS API, which works on Render Free (SMTP ports are blocked there).
+- Fixed the start-up admin-role migration that ordered by a non-existent `rowid` column on Postgres.
+- Moved the Neon CLI config packages to dev dependencies; production dependency audit now reports no high or critical advisories.
+- Deployment docs now cover Neon free-tier limits, monitoring, backups and rollback.
+- Added a manual Cloudflare Pages + Worker split-origin deployment guide with cross-origin verification and paired rollback steps.
+- Fixed CSP blocking cross-origin API calls when the UI is served from a Worker: `connect-src` now allows HTTPS origins, matching the Pages `_headers` policy.
+- Documented deploying with the pinned local Wrangler to avoid `ETARGET undici@…` from bare `npx` fetching a newer version.
+
 ## 1.2.1
 
 Deployment-readiness fixes found by the final test pass.

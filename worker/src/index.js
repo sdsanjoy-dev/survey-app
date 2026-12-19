@@ -80,6 +80,8 @@ app.use('/api/*', async (c, next) => {
 });
 
 app.use('/api/*', async (c, next) => {
+  const path = new URL(c.req.url).pathname;
+  if (path === '/api/health') return next();
   const db = getDb(c.env);
   await ensureMigrated(db);
   c.set('db', db);

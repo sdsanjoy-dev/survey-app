@@ -1,16 +1,110 @@
 # Deployment Guide
 
-This guide covers three ways to run the app:
+This guide covers these ways to run the app:
 
-1. **Render** (recommended for you): managed hosting with HTTPS and a managed PostgreSQL database.
-2. **Docker on a VPS** (for example Hetzner or DigitalOcean): more control, more upkeep.
-3. **Local Docker** (for testing the production image).
+1. **Cloudflare Worker + static assets** (recommended Cloudflare option): one Worker serves the API and the Vite UI (same origin). This repo is already wired for it.
+2. **Cloudflare Pages + separate Worker**: static UI on Pages, API on a Worker (two deployments, CORS/cross-origin cookies).
+3. **Render**: managed hosting with HTTPS and a managed PostgreSQL database (Node server).
+4. **Docker on a VPS** (for example Hetzner or DigitalOcean): more control, more upkeep.
+5. **Local Docker** (for testing the production image).
 
 Before you start, read [GO_LIVE.md](GO_LIVE.md), which lists every step in order. You need:
 
-- This project, as a folder or a Git repository. Render deploys from a Git repository, so push the folder to GitHub or GitLab first.
-- A Cloudflare account, for Turnstile (free).
+- This project, as a folder or a Git repository.
+- A PostgreSQL database for production (the Cloudflare Worker path requires an external DB such as Neon; the Node server can also use an external `DATABASE_URL`).
+- A Cloudflare account, for Turnstile (free) and for Cloudflare deployment.
 - Optional: an Anthropic API key, for AI theme grouping.
+
+---
+
+## Cloudflare (recommended for this repo)
+
+This repo includes a ready Worker API (`worker/src/index.js`, Hono) and a root `wrangler.toml` configured to serve the built Vite UI as static assets from the same Worker.
+
+### Option A: Unified Worker + static assets (recommended)
+
+One deployment, one origin (no CORS / no cross-site cookies).
+
+1. **Prerequisites**
+   - Node.js 22+
+   - A Cloudflare account and Wrangler auth (`npx wrangler login`, or `CLOUDFLARE_API_TOKEN`)
+   - An external Postgres database (Neon recommended). The Worker uses `DATABASE_URL`.
+
+2. **Install dependencies**
+   ```bash
+   npm install
+   npm --prefix worker install
+   ```
+
+3. **Configure secrets/vars** (set as Worker secrets/vars, not in git)
+   ```bash
+   cd worker
+   npx wrangler secret put DATABASE_URL --config ../wrangler.toml
+   npx wrangler secret put TURNSTILE_SECRET_KEY --config ../wrangler.toml   # optional but recommended
+   npx wrangler secret put RESEND_API_KEY --config ../wrangler.toml         # optional (password reset email)
+   npx wrangler secret put ANTHROPIC_API_KEY --config ../wrangler.toml      # optional (AI themes)
+   ```
+   For non-secret vars, edit `wrangler.toml` `[vars]` or set in the Cloudflare dashboard:
+   - `PUBLIC_URL` = your deployed origin (e.g. `https://survey-app.<your-subdomain>.workers.dev`) for password-reset links
+   - `TURNSTILE_SITE_KEY` (public site key)
+   - `MAIL_FROM` (e.g. `Surveys <no-reply@example.com>`) when using Resend
+   - `ALLOW_REGISTRATION=false` (default; first account can still self-register)
+
+   Local dev vars: copy `worker/.dev.vars.example` to `worker/.dev.vars`.
+
+4. **Build and deploy**
+   ```bash
+   npm run deploy:cf
+   ```
+   This builds the Vite client (`dist/`) and deploys the Worker with static assets using the root `wrangler.toml`.
+
+5. **Verify**
+   - Open the deployed Worker URL.
+   - Check `https://<your-url>/api/config` returns JSON.
+   - Check `https://<your-url>/api/health/db` returns `{"ok":true}` (after `DATABASE_URL` is set).
+   - Create the first owner account, publish a test survey, submit one response.
+
+6. **Turnstile**
+   - In Cloudflare Turnstile, add your deployed hostname (e.g. `survey-app.<subdomain>.workers.dev` or your custom domain).
+   - Set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
+
+7. **Rate limiting (recommended)**
+   - The Worker uses per-isolate in-memory rate limits by default (best effort).
+   - For distributed/global limits, create and bind a KV namespace:
+     ```bash
+     cd worker
+     npx wrangler kv namespace create RATE_LIMIT --config ../wrangler.toml
+     ```
+   - Paste the returned `id` into the `[[kv_namespaces]]` block in `wrangler.toml`, then redeploy.
+
+> Notes: the unified deploy uses same-origin `/api` calls, so no `VITE_API_BASE_URL` is needed. The Worker already includes a daily cron trigger for response retention (`wrangler.toml` `[triggers]`). Set secrets with `wrangler secret put` (never commit them). Add the deployed hostname to Turnstile.
+
+### Option B: Separate Cloudflare Pages (UI) + Worker (API)
+
+Use this if you want the UI on Pages and the API on a separate Worker.
+
+1. **Deploy the API Worker** (from `worker/`):
+   ```bash
+   npm install && npm --prefix worker install
+   cd worker
+   npx wrangler secret put DATABASE_URL
+   # optional: TURNSTILE_SECRET_KEY, RESEND_API_KEY, ANTHROPIC_API_KEY
+   npx wrangler deploy
+   ```
+   Set Worker vars/secrets as needed (`PUBLIC_URL`, `TURNSTILE_SITE_KEY`, `MAIL_FROM`, `ALLOW_REGISTRATION`). Set `APP_ORIGIN` to your Pages URL (e.g. `https://<project>.pages.dev`, comma-separated if multiple) so CORS/origin checks allow the browser.
+
+2. **Deploy the UI to Cloudflare Pages**:
+   - Build command: `npm run build`
+   - Output directory: `dist`
+   - Environment variable: `VITE_API_BASE_URL=https://<your-worker>.workers.dev` (must be set at build time)
+   - SPA routing/security headers: `client/public/_redirects` and `client/public/_headers` are included in the build (Pages will pick them up).
+
+   CLI alternative (after setting `VITE_API_BASE_URL`):
+   ```bash
+   VITE_API_BASE_URL=https://<your-worker>.workers.dev npm run deploy:pages
+   ```
+
+3. **Cookie/CORS/CSRF note**: the Worker sets `SameSite=None; Secure` cookies on HTTPS and the client sends `credentials: include` when `VITE_API_BASE_URL` is set. The Worker also blocks cross-site mutating browser requests unless the `Origin` is allowed (`APP_ORIGIN`) / same-origin. Keep `APP_ORIGIN` exact. Prefer Option A to avoid cross-site cookie complexity.
 
 ---
 

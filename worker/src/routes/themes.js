@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import crypto from 'node:crypto';
 import { requireUser } from '../lib/auth.js';
+import { rateLimit } from '../lib/ratelimit.js';
 
 const themes = new Hono();
 themes.use('/api/surveys/:id/themes', requireUser());
@@ -17,6 +18,8 @@ function parseModelJson(text) {
 }
 
 themes.get('/api/surveys/:id/themes', async (c) => {
+  const rl = await rateLimit(c, { name: 'themes', limit: 30, windowSec: 3600, key: c.get('user')?.id || c.req.header('CF-Connecting-IP') });
+  if (rl) return rl;
   const db = c.get('db'); const user = c.get('user'); const id = c.req.param('id');
   const admin = user.role === 'admin';
   const { rows: surveys } = await db.query(admin ? 'SELECT * FROM surveys WHERE id=$1' : 'SELECT * FROM surveys WHERE id=$1 AND owner_id=$2', admin ? [id] : [id, user.id]);

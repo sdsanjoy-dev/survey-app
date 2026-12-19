@@ -157,9 +157,10 @@ surveys.get('/api/surveys/:id/backup', async (c) => {
 surveys.post('/api/restore', async (c) => {
   const db = c.get('db'); const user = c.get('user'); const b = await readJson(c);
   if (!b || b.format !== 'survey-app-backup' || b.formatVersion !== 1 || !b.survey || !Array.isArray(b.survey.questions)) return c.json({ error: 'This file is not a valid survey backup.' }, 400);
+  if (b.survey.questions.length > 500) return c.json({ error: 'This backup contains too many questions.' }, 400);
   const responses = Array.isArray(b.responses) ? b.responses : [];
   const versions = Array.isArray(b.versions) ? b.versions : [];
-  if (responses.length > 500000 || versions.length > 1000) return c.json({ error: 'This backup is too large to restore here.' }, 413);
+  if (responses.length > 50000 || versions.length > 500) return c.json({ error: 'This backup is too large to restore here.' }, 413);
   const title = String(b.survey.title || 'Restored survey').slice(0, 200);
   const retentionDays = RETENTION.includes(b.survey.retentionDays) ? b.survey.retentionDays : 365;
   const consentText = b.survey.consentText ? String(b.survey.consentText).slice(0, 1000) : null;

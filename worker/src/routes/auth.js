@@ -56,6 +56,7 @@ auth.post('/api/auth/logout', async (c) => {
 auth.get('/api/auth/me', requireUser(), (c) => c.json(c.get('user')));
 
 auth.post('/api/auth/change-password', requireUser(), async (c) => {
+  const rl = await rateLimit(c, { name: 'auth', limit: 10, windowSec: 900, key: c.get('user')?.id || c.req.header('CF-Connecting-IP') }); if (rl) return rl;
   const db = c.get('db');
   const user = c.get('user');
   const body = (await readJson(c)) || {};
@@ -77,6 +78,11 @@ auth.post('/api/auth/forgot', async (c) => {
   const email = String(body.email || '').trim().toLowerCase();
   const generic = { ok: true, message: 'If an account exists for that email, a reset link is on its way.' };
   if (!email) return c.json(generic);
+  const mailConfigured = !!(c.env.RESEND_API_KEY && c.env.MAIL_FROM);
+  if (!mailConfigured) {
+    // Do not log reset tokens. Keep response generic to avoid account enumeration.
+    return c.json({ error: 'Password reset email is not configured. Ask an administrator to reset your password.' }, 503);
+  }
   const { rows } = await db.query('SELECT id, email FROM users WHERE email = $1', [email]);
   if (rows.length) {
     const token = crypto.randomBytes(32).toString('hex');
@@ -84,14 +90,14 @@ auth.post('/api/auth/forgot', async (c) => {
     await db.query("INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, now() + ($3 || ' minutes')::interval)", [hash, rows[0].id, String(60)]);
     const base = c.env.PUBLIC_URL || new URL(c.req.url).origin;
     const link = `${base}/reset?token=${token}`;
-    if (c.env.RESEND_API_KEY && c.env.MAIL_FROM) {
-      await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${c.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: c.env.MAIL_FROM, to: rows[0].email, subject: 'Reset your password', text: `Reset your password: ${link}\nThis link expires in 60 minutes.` }),
-      });
-    } else {
-      console.log(`Password reset link for ${rows[0].email}: ${link}`);
+    const mailRes = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${c.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: c.env.MAIL_FROM, to: rows[0].email, subject: 'Reset your password', text: `Reset your password: ${link}\nThis link expires in 60 minutes.` }),
+    });
+    if (!mailRes.ok) {
+      console.error('Password reset email failed:', mailRes.status);
+      return c.json({ error: 'Could not send the reset email. Please try again later.' }, 503);
     }
   }
   return c.json(generic);

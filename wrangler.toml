@@ -3,8 +3,30 @@ main = "worker/src/index.js"
 compatibility_date = "2026-12-04"
 compatibility_flags = ["nodejs_compat"]
 
+# Unified Cloudflare deploy: Worker API + static Vite assets (same origin).
+# Build first: npm run build
+# Deploy:      npx wrangler deploy
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+# true = Worker runs first (handles /api/*); non-API falls through to ASSETS in notFound().
+# (Wrangler 4.7.x expects boolean; newer versions also accept route patterns.)
+run_worker_first = true
+
 [vars]
+# For unified Worker+Assets (recommended): UI and API share one origin, so CORS is not needed.
+# For separate Cloudflare Pages + Worker: set this to the Pages origin (comma-separated if multiple).
 APP_ORIGIN = "http://localhost:5173"
 
+# Daily retention purge (matches the Node server's daily job).
 [triggers]
 crons = ["0 3 * * *"]
+
+# Distributed rate limiting (recommended for production). Without this, the Worker falls back
+# to per-isolate in-memory limits (best effort only).
+# Create with: cd worker && npx wrangler kv namespace create RATE_LIMIT --config ../wrangler.toml
+# Then paste the returned id below and redeploy.
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT"
+# id = "<paste-id>"

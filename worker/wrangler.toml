@@ -3,14 +3,21 @@ main = "src/index.js"
 compatibility_date = "2026-12-04"
 compatibility_flags = ["nodejs_compat"]
 
+# API-only Worker config (use this when deploying the Worker separately from Cloudflare Pages).
+# For the recommended unified Worker+static-assets deploy, use the root wrangler.toml instead.
+
 [vars]
+# Set to your Cloudflare Pages origin (or custom domain), comma-separated if multiple.
 APP_ORIGIN = "http://localhost:5173"
 
 # Daily retention purge (matches the Node server's daily job).
 [triggers]
 crons = ["0 3 * * *"]
 
-# Optional KV binding for rate limiting
+# Distributed rate limiting (recommended for production). Without this, the Worker falls back
+# to per-isolate in-memory limits (best effort only).
+# Create with: npx wrangler kv namespace create RATE_LIMIT
+# Then paste the returned id below and redeploy.
 # [[kv_namespaces]]
 # binding = "RATE_LIMIT"
-# id = "..."
+# id = "<paste-id>"

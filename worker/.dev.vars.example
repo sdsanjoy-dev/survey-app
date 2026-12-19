@@ -1,0 +1,26 @@
+# Copy to .dev.vars for local `wrangler dev` (do not commit .dev.vars).
+# Required: Neon/Postgres connection string (same schema as the Node server).
+DATABASE_URL=postgres://user:password@host/dbname?sslmode=require
+
+# Public app origin. For unified Worker+Assets deploy leave as same-origin (not used for CORS).
+# For separate Pages + Worker deploy, set to your Pages URL (comma-separated if multiple).
+APP_ORIGIN=http://localhost:5173
+
+# Public URL used in password-reset links (set to your deployed https://... origin).
+PUBLIC_URL=http://localhost:8787
+
+# First account can self-register; after that registration is closed unless true.
+ALLOW_REGISTRATION=false
+
+# Cloudflare Turnstile (recommended for public survey submissions).
+TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET_KEY=
+
+# Password reset email via Resend (optional but recommended).
+RESEND_API_KEY=
+MAIL_FROM=Surveys <no-reply@example.com>
+
+# AI theme grouping (optional).
+ANTHROPIC_API_KEY=
+ANTHROPIC_MODEL=claude-haiku-4-5
+ANTHROPIC_BASE_URL=https://api.anthropic.com

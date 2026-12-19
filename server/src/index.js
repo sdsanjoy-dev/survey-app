@@ -39,6 +39,27 @@ const jsonBackup = express.json({ limit: '25mb' });
 app.use('/api/restore', jsonBackup);
 app.use((req, res, next) => (req.path.startsWith('/api/restore') ? next() : jsonSmall(req, res, next)));
 
+// CSRF defense for cookie-authenticated API: block cross-site mutating browser requests.
+app.use('/api', (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const secFetchSite = req.get('sec-fetch-site');
+  if (secFetchSite) {
+    if (!['same-origin', 'same-site', 'none'].includes(secFetchSite)) {
+      return res.status(403).json({ error: 'Cross-site request blocked.' });
+    }
+    return next();
+  }
+  const origin = req.get('origin');
+  if (origin) {
+    const ownOrigin = `${req.protocol}://${req.get('host')}`;
+    const allowed = String(process.env.APP_ORIGIN || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (origin !== ownOrigin && !allowed.includes(origin)) {
+      return res.status(403).json({ error: 'Cross-site request blocked.' });
+    }
+  }
+  return next();
+});
+
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, limit: Number(process.env.AUTH_RATE_LIMIT || 10), standardHeaders: true, legacyHeaders: false,
   message: { error: 'Too many attempts. Try again in 15 minutes.' },

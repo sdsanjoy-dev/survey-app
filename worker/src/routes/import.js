@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { requireUser } from '../lib/auth.js';
 import { inflateRawSync } from 'node:zlib';
+import { rateLimit } from '../lib/ratelimit.js';
 
 const imp = new Hono();
 imp.use('/api/import', requireUser());
@@ -188,6 +189,8 @@ function parseTableRows(rows){
 }
 
 imp.post('/api/import', async (c) => {
+  const rl = await rateLimit(c, { name: 'import', limit: 60, windowSec: 3600, key: c.get('user')?.id || c.req.header('CF-Connecting-IP') });
+  if (rl) return rl;
   const form = await c.req.formData();
   const file = form.get('file');
   if(!file || typeof file === 'string') return c.json({ error:'No file uploaded.' }, 400);

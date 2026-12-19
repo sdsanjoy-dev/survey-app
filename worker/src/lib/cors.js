@@ -1,4 +1,4 @@
-function parseOrigins(env) {
+export function parseOrigins(env) {
   return String(env.APP_ORIGIN || '')
     .split(',')
     .map((s) => s.trim())

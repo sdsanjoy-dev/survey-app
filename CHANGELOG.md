@@ -13,6 +13,7 @@ Free-tier deployment preparation for Render + Neon:
 - Added a manual Cloudflare Pages + Worker split-origin deployment guide with cross-origin verification and paired rollback steps.
 - Fixed CSP blocking cross-origin API calls when the UI is served from a Worker: `connect-src` now allows HTTPS origins, matching the Pages `_headers` policy.
 - Documented deploying with the pinned local Wrangler to avoid `ETARGET undici@…` from bare `npx` fetching a newer version.
+- Removed deployment-specific `APP_ORIGIN` and KV namespace id from `worker/wrangler.toml`; these belong in the Worker dashboard or `--var`, not git.
 
 ## 1.2.1
 

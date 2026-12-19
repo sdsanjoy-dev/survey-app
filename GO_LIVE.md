@@ -21,9 +21,9 @@ Work through this in order. Each step links to the full instructions.
 - [ ] Secrets are stored only in Render/Neon dashboards, not in the repository.
 
 ## Deploying on Cloudflare Pages + Worker (manual)
-- [ ] Wrangler installed and logged in; a `RATE_LIMIT` KV namespace created and bound in `worker/wrangler.toml` (recommended).
+- [ ] Wrangler installed and logged in; a `RATE_LIMIT` KV namespace created and bound in the Worker dashboard (**Settings > Bindings**), with no id committed (recommended).
 - [ ] Worker secrets set with `wrangler secret put`: `DATABASE_URL`, `TURNSTILE_SECRET_KEY`, optional `RESEND_API_KEY` and `ANTHROPIC_API_KEY`.
-- [ ] Worker vars set in `worker/wrangler.toml`: `APP_ORIGIN` = the exact Pages URL, `TURNSTILE_SITE_KEY`, `PUBLIC_URL` = Pages URL, `MAIL_FROM`, optional `ALLOW_REGISTRATION`.
+- [ ] Worker vars set in the dashboard (**Settings > Variables**) or via `--var`, not in git: `APP_ORIGIN` = the exact UI origin, `TURNSTILE_SITE_KEY`, `PUBLIC_URL` = Pages URL, `MAIL_FROM`, optional `ALLOW_REGISTRATION`.
 - [ ] Worker deployed with `npx wrangler deploy --config wrangler.toml` from `worker/`; URL recorded.
 - [ ] Pages project connected to Git: build `npm ci && npm run build`, output `dist`, `NODE_VERSION=22`, build-time `VITE_API_BASE_URL` = the Worker URL.
 - [ ] Origin loop closed: `APP_ORIGIN` and `VITE_API_BASE_URL` point at each other's current URLs.

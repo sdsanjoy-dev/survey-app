@@ -7,8 +7,10 @@ compatibility_flags = ["nodejs_compat"]
 # For the recommended unified Worker+static-assets deploy, use the root wrangler.toml instead.
 
 [vars]
-# Set to your Cloudflare Pages origin (or custom domain), comma-separated if multiple.
-APP_ORIGIN = "https://survey.hypnotics.workers.dev"
+# Local-only default. In production, override this with the real origin via the
+# Worker dashboard (Settings > Variables) or `wrangler deploy --var APP_ORIGIN:<url>`
+# so the deployment origin is not committed. Comma-separate multiple origins.
+APP_ORIGIN = "http://localhost:5173"
 
 # Daily retention purge (matches the Node server's daily job).
 [triggers]
@@ -17,7 +19,9 @@ crons = ["0 3 * * *"]
 # Distributed rate limiting (recommended for production). Without this, the Worker falls back
 # to per-isolate in-memory limits (best effort only).
 # Create with: npx wrangler kv namespace create RATE_LIMIT
-# Then paste the returned id below and redeploy.
+# Prefer adding the binding in the Worker dashboard (Settings > Bindings) so the
+# namespace id is not committed. The block below is for local-only use; never
+# commit a real id.
 # [[kv_namespaces]]
 # binding = "RATE_LIMIT"
-# id = "05c3cb352f9d4e6db95c84e4ea2e9d98"
+# id = "<paste-id>"

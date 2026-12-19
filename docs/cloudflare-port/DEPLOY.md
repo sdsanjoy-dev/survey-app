@@ -14,13 +14,7 @@ The full dashboard walkthrough is in `DEPLOYMENT.md` (Cloudflare section). This 
    cd worker
    npx wrangler kv namespace create RATE_LIMIT
    ```
-   Paste the returned id into `worker/wrangler.toml`:
-   ```toml
-   [[kv_namespaces]]
-   binding = "RATE_LIMIT"
-   id = "<paste-id>"
-   ```
-   Without the binding, auth/import/submission limits fall back to best-effort per-isolate counting.
+   Add the binding in the Worker dashboard (**Settings > Bindings > Add binding > KV Namespace**), variable name `RATE_LIMIT`. Do not commit the namespace id; `worker/wrangler.toml` has only a commented placeholder for local-only use. Without the binding, auth/import/submission limits fall back to best-effort per-isolate counting.
 3. Set secrets from `worker/`:
    ```bash
    npx wrangler secret put DATABASE_URL
@@ -29,9 +23,10 @@ The full dashboard walkthrough is in `DEPLOYMENT.md` (Cloudflare section). This 
    npx wrangler secret put ANTHROPIC_API_KEY      # optional: AI themes
    ```
    Alternatively set these as secrets in the Worker dashboard (Settings > Variables).
-4. Edit `worker/wrangler.toml` `[vars]`:
+4. Set non-secret vars in the Worker dashboard (**Settings > Variables**) or with `wrangler deploy --var KEY:value`; do not put deployment values in `worker/wrangler.toml`:
    - `APP_ORIGIN = "https://<your-project>.pages.dev"` (exact Pages origin; comma-separated if several). This is required for CORS, CSRF origin checks and `SameSite=None` cookies.
    - `TURNSTILE_SITE_KEY`, `PUBLIC_URL` (Pages URL), `MAIL_FROM`, and optionally `ALLOW_REGISTRATION=true`.
+   `--var` values can appear in shell history and process listings; prefer the dashboard on shared machines.
 5. Deploy the API Worker:
    ```bash
    cd worker
@@ -43,7 +38,7 @@ The full dashboard walkthrough is in `DEPLOYMENT.md` (Cloudflare section). This 
    - Output directory: `dist`
    - `NODE_VERSION=22`
    - Build-time env `VITE_API_BASE_URL=https://<worker>.workers.dev`
-7. Since the Worker needs the Pages URL, set `APP_ORIGIN` to the real Pages URL and redeploy the Worker once Pages exists.
+7. Since the Worker needs the Pages URL, set `APP_ORIGIN` to the real Pages URL in the dashboard and redeploy the Worker once Pages exists.
 8. In Turnstile, add the **Pages** hostname (the widget renders there; the Worker verifies the token).
 
 `npm run deploy:worker` and `npm run deploy:pages` are optional shortcuts; the commands above are the manual path. Keep the root `wrangler.toml` (unified Worker+Assets) untouched.

@@ -41,13 +41,7 @@ cd worker
 npx wrangler kv namespace create RATE_LIMIT
 ```
 
-Copy the returned `id` into `worker/wrangler.toml`:
-
-```toml
-[[kv_namespaces]]
-binding = "RATE_LIMIT"
-id = "<paste-id>"
-```
+Add the binding in the Worker dashboard: **Settings > Bindings > Add binding > KV Namespace**, variable name `RATE_LIMIT`, selecting that namespace. Do **not** commit the namespace id. `worker/wrangler.toml` contains only a commented placeholder for local-only experiments; never put a real id in it.
 
 ### Step 3: Worker secrets and vars (from `worker/`)
 
@@ -59,9 +53,9 @@ npx wrangler secret put RESEND_API_KEY           # optional: password reset emai
 npx wrangler secret put ANTHROPIC_API_KEY        # optional: AI theme grouping
 ```
 
-Set the non-secret values in `worker/wrangler.toml` `[vars]` (or in the Worker dashboard under **Settings > Variables**):
+Set the non-secret values in the Worker dashboard under **Settings > Variables** (or pass them with `wrangler deploy --var KEY:value`). Keep `worker/wrangler.toml` at its local defaults — deployment-specific origins do not belong in git. `--var` values can appear in shell history and process listings, so prefer the dashboard when the machine is shared.
 
-- `APP_ORIGIN = "https://<your-project>.pages.dev"` — the exact Pages origin. This drives CORS, the cross-site origin check, and credentialed cookies. Comma-separate multiple origins. Do not leave `http://localhost:5173`.
+- `APP_ORIGIN = "https://<your-project>.pages.dev"` — the exact Pages origin. This drives CORS, the cross-site origin check, and credentialed cookies. Comma-separate multiple origins. Do not leave `http://localhost:5173` in production.
 - `TURNSTILE_SITE_KEY` — the public widget key
 - `PUBLIC_URL = "https://<your-project>.pages.dev"` — used in password-reset links
 - `MAIL_FROM` — e.g. `Surveys <no-reply@yourdomain.com>`
@@ -92,7 +86,7 @@ In Cloudflare dashboard: **Workers & Pages > Create > Pages > Connect to Git**, 
 
 ### Step 6: Close the origin loop
 
-The Worker needs the Pages URL and Pages needs the Worker URL. The simplest order is: deploy the Worker with a placeholder `APP_ORIGIN` (step 4), create Pages (step 5), then set `APP_ORIGIN` to the real Pages URL and redeploy the Worker. If you deploy Pages first, rebuild it after the Worker URL is known.
+The Worker needs the Pages URL and Pages needs the Worker URL. The simplest order is: deploy the Worker with its local `APP_ORIGIN` default (step 4), create Pages (step 5), then set `APP_ORIGIN` to the real Pages URL in the Worker dashboard and redeploy. If you deploy Pages first, rebuild it after the Worker URL is known.
 
 ### Step 7: Turnstile
 
@@ -106,7 +100,7 @@ In the Cloudflare Turnstile widget, add the **Pages** hostname (that is where th
 4. Publish a short survey with a consent statement; submit it from a private window. The Turnstile box must appear and the response must show in the report.
 5. Download the report as PDF and CSV.
 
-> **If the UI is served from a Worker (a `workers.dev` URL) instead of Pages:** that Worker applies its own CSP, so the API origin must be allowed in `connect-src`. `worker/src/index.js` now allows any HTTPS origin there, matching `_headers`. The API Worker still needs `APP_ORIGIN` set to the **UI's exact origin** — otherwise the next failure is CORS, not CSP. Set it in `worker/wrangler.toml` or with `npx wrangler deploy --var APP_ORIGIN:<ui-url>`, then redeploy the API Worker.
+> **If the UI is served from a Worker (a `workers.dev` URL) instead of Pages:** that Worker applies its own CSP, so the API origin must be allowed in `connect-src`. `worker/src/index.js` now allows any HTTPS origin there, matching `_headers`. The API Worker still needs `APP_ORIGIN` set to the **UI's exact origin** — otherwise the next failure is CORS, not CSP. Set it in the Worker dashboard (**Settings > Variables**) or with `npx wrangler deploy --var APP_ORIGIN:<ui-url>`, then redeploy the API Worker. Keep it out of `worker/wrangler.toml`.
 
 ### Step 9: Monitor and roll back
 

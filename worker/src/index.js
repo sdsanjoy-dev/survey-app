@@ -32,7 +32,9 @@ function securityHeaders(request, response) {
     "form-action 'self'",
     "script-src 'self' https://challenges.cloudflare.com",
     "frame-src https://challenges.cloudflare.com",
-    "connect-src 'self' https://challenges.cloudflare.com",
+    // Split-origin setup: the UI may be served from one workers.dev/pages.dev
+    // origin while the API lives on another. Match the Pages _headers policy.
+    "connect-src 'self' https://challenges.cloudflare.com https:",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
   ].join('; '));

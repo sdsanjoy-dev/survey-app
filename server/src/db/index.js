@@ -133,17 +133,11 @@ async function migrate(c) {
   for (const sql of STATEMENTS) await c.query(sql);
   await c.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user'`);
   await c.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled_at TIMESTAMPTZ`);
+  // `id` exists on every supported engine (Postgres/PGlite), so no fallback is
+  // needed. The old `rowid` ordering failed on both and was swallowed by a catch.
   await c.query(`
     UPDATE users SET role = 'admin'
-    WHERE id = (SELECT id FROM users ORDER BY created_at ASC, rowid ASC LIMIT 1)
+    WHERE id = (SELECT id FROM users ORDER BY created_at ASC, id ASC LIMIT 1)
       AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')
-  `).catch(async () => {
-    // PGlite/Postgres both support ctid/rowid differently; fall back to created_at ordering.
-    await c.query(`
-      UPDATE users SET role = 'admin'
-      WHERE id = (
-        SELECT id FROM users ORDER BY created_at ASC LIMIT 1
-      ) AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')
-    `);
-  });
+  `);
 }

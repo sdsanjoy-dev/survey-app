@@ -21,6 +21,22 @@ import { checkNeonServices } from './neon.js';
 const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) app.set('trust proxy', 1); // set when behind a load balancer
+
+// Liveness probe used by Render's health check. Deliberately does not touch the
+// database: Neon Free suspends compute after 5 idle minutes, so a DB query here
+// would wake it on every probe and could fail during the wake-up window.
+app.get('/api/health', (_req, res) => res.json({ ok: true }));
+
+// Readiness probe for manual checks/monitoring. Touches the DB on purpose.
+app.get('/api/health/db', async (_req, res) => {
+  try {
+    await db().query('SELECT 1');
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('DB readiness check failed:', err.message);
+    res.status(503).json({ ok: false });
+  }
+});
 // Production CSP allows only what the app needs: its own scripts, plus the Turnstile widget from Cloudflare.
 app.use(helmet({
   contentSecurityPolicy: process.env.NODE_ENV === 'production' ? {

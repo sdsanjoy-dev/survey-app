@@ -8,7 +8,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 # Set to your Cloudflare Pages origin (or custom domain), comma-separated if multiple.
-APP_ORIGIN = "http://localhost:5173"
+APP_ORIGIN = "https://survey.hypnotics.workers.dev"
 
 # Daily retention purge (matches the Node server's daily job).
 [triggers]
@@ -20,4 +20,4 @@ crons = ["0 3 * * *"]
 # Then paste the returned id below and redeploy.
 # [[kv_namespaces]]
 # binding = "RATE_LIMIT"
-# id = "<paste-id>"
+# id = "05c3cb352f9d4e6db95c84e4ea2e9d98"

@@ -1,13 +1,14 @@
 import nodemailer from 'nodemailer';
 
-// Email sending for password reset. Works with any SMTP provider
-// (Resend, Postmark, SendGrid, Mailgun, Amazon SES, or your own mail server).
-// Configure with SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and MAIL_FROM.
+// Password reset email. Two transports:
+//   - RESEND_API_KEY + MAIL_FROM: HTTP API (works on Render Free, which blocks SMTP ports).
+//   - SMTP_HOST + MAIL_FROM: any SMTP provider (Docker/VPS deployments).
+// When both are set, the HTTP API wins.
 
 let transport = null;
 
 export function mailConfigured() {
-  return Boolean(process.env.SMTP_HOST && process.env.MAIL_FROM);
+  return Boolean(process.env.MAIL_FROM && (process.env.RESEND_API_KEY || process.env.SMTP_HOST));
 }
 
 function getTransport() {
@@ -22,6 +23,9 @@ function getTransport() {
   return transport;
 }
 
+const subject = 'Reset your password';
+const text = (link) => `We received a request to reset your password.\n\nOpen this link within one hour to choose a new password:\n${link}\n\nIf you didn't ask for this, you can ignore this email.`;
+
 export async function sendPasswordReset(to, link) {
   if (!mailConfigured()) {
     if (process.env.NODE_ENV === 'production') {
@@ -31,10 +35,22 @@ export async function sendPasswordReset(to, link) {
     console.log(`[dev] Password reset link for ${to}: ${link}`);
     return;
   }
-  await getTransport().sendMail({
-    from: process.env.MAIL_FROM,
-    to,
-    subject: 'Reset your password',
-    text: `We received a request to reset your password.\n\nOpen this link within one hour to choose a new password:\n${link}\n\nIf you didn't ask for this, you can ignore this email.`,
-  });
+
+  if (process.env.RESEND_API_KEY) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ from: process.env.MAIL_FROM, to, subject, text: text(link) }),
+    });
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => '')).slice(0, 200);
+      throw Object.assign(new Error(`Email provider rejected the message (${res.status}). ${detail}`), { status: 502 });
+    }
+    return;
+  }
+
+  await getTransport().sendMail({ from: process.env.MAIL_FROM, to, subject, text: text(link) });
 }

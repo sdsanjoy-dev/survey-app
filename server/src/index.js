@@ -16,6 +16,7 @@ import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { groupThemes, ensureThemeTable } from './themes.js';
 import { buildReportPdf } from './pdf.js';
 import { turnstileEnabled, verifyTurnstile } from './turnstile.js';
+import { checkNeonServices } from './neon.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -674,6 +675,11 @@ app.get('/api/config', async (req, res) => {
     registrationOpen: rows[0].n === 0 || process.env.ALLOW_REGISTRATION === 'true',
     mailConfigured: mailConfigured(),
   });
+});
+
+// Neon integration status (admin only): proves Postgres/Auth/Functions wiring.
+app.get('/api/neon/status', requireAdmin, async (_req, res) => {
+  res.json(await checkNeonServices());
 });
 
 // ---------- Public respondent routes (no login) ----------

@@ -19,6 +19,14 @@ run_worker_first = true
 # For separate Cloudflare Pages + Worker: set this to the Pages origin (comma-separated if multiple).
 APP_ORIGIN = "http://localhost:5173"
 
+# Neon (pulled by `neon deploy` into .env.local for local Node dev).
+# DATABASE_URL is a secret: set with `npx wrangler secret put DATABASE_URL --config wrangler.toml`
+NEON_BRANCH = "production"
+NEON_BRANCH_ID = "br-twilight-firefly-bi85vj0i"
+NEON_AUTH_BASE_URL = "https://ep-dry-lake-bisp7a18.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth"
+NEON_AUTH_JWKS_URL = "https://ep-dry-lake-bisp7a18.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth/.well-known/jwks.json"
+NEON_FUNCTION_HOST_SUFFIX = ".compute.c-5.ap-southeast-1.aws.neon.tech"
+
 # Daily retention purge (matches the Node server's daily job).
 [triggers]
 crons = ["0 3 * * *"]

@@ -115,8 +115,8 @@ app.notFound(async (c) => {
 app.onError((err, c) => {
   console.error(err);
   const status = Number(err?.status) || 500;
-  // Avoid leaking internal error details; known 4xx messages are passed through.
-  const message = status >= 500 ? 'Something went wrong. Please try again.' : (err?.message || 'Request failed.');
+  // Avoid leaking internal error details; only explicitly safe messages are exposed.
+  const message = (err?.expose && err?.message) || (status < 500 ? (err?.message || 'Request failed.') : 'Something went wrong. Please try again.');
   return c.json({ error: message }, status >= 400 && status < 600 ? status : 500);
 });
 

@@ -17,7 +17,7 @@ async function makePool(url) {
 
 export function getDb(env) {
   const url = env.DATABASE_URL;
-  if (!url) throw Object.assign(new Error('DATABASE_URL is required.'), { status: 500 });
+  if (!url) throw Object.assign(new Error('Database is not configured (missing DATABASE_URL).'), { status: 503, expose: true });
   let pool = pools.get(url);
   if (!pool) {
     pool = makePool(url);

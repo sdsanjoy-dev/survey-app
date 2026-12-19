@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { corsHeaders, withCors } from './lib/cors.js';
 import { parseOrigins } from './lib/cors.js';
-import { getDb, ensureMigrated, purgeExpiredResponses } from './lib/db.js';
+import { createDb, ensureMigrated, purgeExpiredResponses } from './lib/db.js';
 import auth from './routes/auth.js';
 import admin from './routes/admin.js';
 import surveys from './routes/surveys.js';
@@ -84,10 +84,15 @@ app.use('/api/*', async (c, next) => {
 app.use('/api/*', async (c, next) => {
   const path = new URL(c.req.url).pathname;
   if (path === '/api/health') return next();
-  const db = getDb(c.env);
-  await ensureMigrated(db);
+  const db = await createDb(c.env);
   c.set('db', db);
-  await next();
+  try {
+    await ensureMigrated(db);
+    await next();
+  } finally {
+    // Close per-request pool; Neon serverless connections cannot be reused across request contexts.
+    c.executionCtx?.waitUntil?.(db.end());
+  }
 });
 
 app.get('/api/health', (c) => c.json({ ok: true }));
@@ -130,10 +135,14 @@ export default {
   // Daily retention job, matching server/src/index.js.
   scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
-      const db = getDb(env);
-      await ensureMigrated(db);
-      const removed = await purgeExpiredResponses(db);
-      if (removed) console.log(`Retention: removed ${removed} expired responses.`);
+      const db = await createDb(env);
+      try {
+        await ensureMigrated(db);
+        const removed = await purgeExpiredResponses(db);
+        if (removed) console.log(`Retention: removed ${removed} expired responses.`);
+      } finally {
+        await db.end();
+      }
     })());
   },
 };

@@ -1,6 +1,4 @@
-import { Pool as NeonPool, neonConfig } from '@neondatabase/serverless';
-
-const pools = new Map();
+import { Pool as NeonPool } from '@neondatabase/serverless';
 
 async function makePool(url) {
   // Local/dev Postgres (docker/plain TCP) isn't Neon websocket; use pg when available.
@@ -15,23 +13,19 @@ async function makePool(url) {
   return new NeonPool({ connectionString: url });
 }
 
-export function getDb(env) {
+export async function createDb(env) {
   const url = env.DATABASE_URL;
   if (!url) throw Object.assign(new Error('Database is not configured (missing DATABASE_URL).'), { status: 503, expose: true });
-  let pool = pools.get(url);
-  if (!pool) {
-    pool = makePool(url);
-    pools.set(url, pool);
-  }
+  // Create a fresh pool per request. Neon serverless Pool/websocket connections
+  // cannot be reused across Cloudflare Worker request contexts.
+  const pool = await makePool(url);
   return {
     async query(text, params = []) {
-      const p = await pool;
-      const res = await p.query(text, params);
+      const res = await pool.query(text, params);
       return { rows: res.rows, rowCount: res.rowCount };
     },
     async transaction(fn) {
-      const p = await pool;
-      const client = await p.connect();
+      const client = await pool.connect();
       try {
         await client.query('BEGIN');
         const result = await fn({ query: (text, params = []) => client.query(text, params).then((r) => ({ rows: r.rows, rowCount: r.rowCount })) });
@@ -43,6 +37,9 @@ export function getDb(env) {
       } finally {
         client.release();
       }
+    },
+    end() {
+      return pool.end?.().catch(() => {}) ?? Promise.resolve();
     },
   };
 }
